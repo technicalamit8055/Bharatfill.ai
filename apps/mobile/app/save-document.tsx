@@ -33,11 +33,15 @@ import { shouldAutoCheckQr } from '../lib/scan/qr-check-view';
 import { useQrCheck } from '../lib/scan/use-qr-check';
 import { PRESET_DOCUMENT_TYPE } from '../lib/scan/presets';
 import {
-  cancelExpiryReminder,
+  cancelExpiryReminders,
   ensureReminderPermission,
-  scheduleExpiryReminder,
+  hasReminderPermission,
+  NO_REMINDERS,
+  type ScheduledReminders,
+  scheduleExpiryReminders,
 } from '../lib/vault/expiry-reminders';
-import { reminderPlanFor } from '../lib/vault/save-document';
+import { reminderPlansFor } from '../lib/vault/save-document';
+import { reminderIdsOf } from '../lib/vault/vault-index';
 import type { DocumentDetails } from '../lib/vault/vault-index';
 
 export default function SaveDocumentRoute() {
@@ -114,15 +118,16 @@ export default function SaveDocumentRoute() {
   }, [t]);
 
   /**
-   * Schedules the reminder, worded for whose document it is (by relation only — it can show on
-   * the lock screen). Null when there is none to set; throws when setting it fails.
+   * Schedules the reminder and its follow-ups (a certificate's 20-day nudge), worded for whose
+   * document it is (by relation only — it can show on the lock screen). None when there is none
+   * to set; throws when setting them fails, with none left behind.
    */
-  const scheduleReminder = useCallback(
-    async (details: DocumentDetails): Promise<string | null> => {
-      const plan = reminderPlanFor(details, new Date());
-      if (!plan) return null;
+  const scheduleReminders = useCallback(
+    async (details: DocumentDetails): Promise<ScheduledReminders> => {
       const owner = family.members.find((member) => member.id === details.memberId) ?? null;
-      return scheduleExpiryReminder(plan.at, reminderCopy(owner, plan));
+      return scheduleExpiryReminders(reminderPlansFor(details, new Date()), (plan) =>
+        reminderCopy(owner, plan),
+      );
     },
     [family.members, reminderCopy],
   );
@@ -131,11 +136,11 @@ export default function SaveDocumentRoute() {
     async (details: DocumentDetails) => {
       setSaving(true);
 
-      let reminderId: string | null = null;
+      let reminders = NO_REMINDERS;
       let reminderFailed = false;
       if (details.expiresOn) {
         try {
-          reminderId = await scheduleReminder(details);
+          reminders = await scheduleReminders(details);
         } catch {
           reminderFailed = true;
         }
@@ -147,7 +152,10 @@ export default function SaveDocumentRoute() {
         documentId = await saveSession(
           {
             ...details,
-            ...(reminderId ? { reminderId } : {}),
+            ...(reminders.reminderId ? { reminderId: reminders.reminderId } : {}),
+            ...(reminders.reminderId && reminders.followUpReminderIds.length > 0
+              ? { followUpReminderIds: [...reminders.followUpReminderIds] }
+              : {}),
             ...(read ? { reading: { version: READING_VERSION, fields: [...read.fields] } } : {}),
             ...(qr.state.status === 'done'
               ? { qrCheck: summariseQrCheck(qr.state.check, new Date()) }
@@ -156,7 +164,7 @@ export default function SaveDocumentRoute() {
           read?.searchText,
         );
       } catch {
-        if (reminderId) await cancelExpiryReminder(reminderId);
+        await cancelExpiryReminders(reminderIdsOf(reminders));
         setSaving(false);
         showDialog(
           t('scanner.errors.title'),
@@ -179,7 +187,7 @@ export default function SaveDocumentRoute() {
         );
       }
     },
-    [goal, qr.state, reading, router, scheduleReminder, t],
+    [goal, qr.state, reading, router, scheduleReminders, t],
   );
 
   // Wait for the family, so the "whose document" choice starts on the person picked earlier.
@@ -197,6 +205,7 @@ export default function SaveDocumentRoute() {
       onBack={back}
       onEditScan={back}
       onEnableReminder={enableReminder}
+      canRemindWithoutAsking={hasReminderPermission}
       onSave={(details) => void save(details)}
       suggestedType={qr.state.status === 'done' ? suggestedDocumentType(qr.state.check) : null}
       qrCard={

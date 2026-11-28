@@ -74,6 +74,8 @@ const vaultDocumentSchema = z.object({
   expiresOn: z.string().regex(ISO_DATE).optional(),
   /** The local notification scheduled for `expiresOn`, so deleting the document cancels it. */
   reminderId: z.string().min(1).max(200).optional(),
+  /** Later notifications for the same date (a certificate's 20-day nudge), cancelled with it. */
+  followUpReminderIds: z.array(z.string().min(1).max(200)).min(1).max(4).optional(),
   /**
    * "Keep on this phone only": never uploaded to the cloud vault (design §3.2). Every document
    * saved since design §15 has it set, from its type unless the citizen chose; one without it
@@ -176,6 +178,7 @@ export type DocumentDetails = Pick<
   | 'tags'
   | 'expiresOn'
   | 'reminderId'
+  | 'followUpReminderIds'
   | 'phoneOnly'
   | 'phoneOnlyChosen'
   | 'memberId'
@@ -435,16 +438,38 @@ export function withDocumentMember(index: VaultIndex, id: string, memberId: Memb
   return replace(vaultDocumentSchema.parse({ ...rest, phoneOnly }));
 }
 
-/** Records a document's new expiry reminder, or that it has none (`null`). */
-export function withReminder(index: VaultIndex, id: string, reminderId: string | null): VaultIndex {
+/**
+ * Records a document's new expiry reminder and its follow-ups, or that it has none (`null`).
+ * Follow-ups without a first reminder are not kept.
+ */
+export function withReminder(
+  index: VaultIndex,
+  id: string,
+  reminderId: string | null,
+  followUpReminderIds: readonly string[] = [],
+): VaultIndex {
   return {
     ...index,
     documents: index.documents.map((document) => {
       if (document.id !== id) return document;
-      const { reminderId: _old, ...rest } = document;
-      return reminderId ? { ...rest, reminderId } : rest;
+      const { reminderId: _old, followUpReminderIds: _oldFollowUps, ...rest } = document;
+      if (!reminderId) return rest;
+      return followUpReminderIds.length > 0
+        ? { ...rest, reminderId, followUpReminderIds: [...followUpReminderIds] }
+        : { ...rest, reminderId };
     }),
   };
+}
+
+/** Every notification id a document holds: its reminder, then its follow-ups. */
+export function reminderIdsOf(document: {
+  readonly reminderId?: string | null | undefined;
+  readonly followUpReminderIds?: readonly string[] | undefined;
+}): string[] {
+  return [
+    ...(document.reminderId ? [document.reminderId] : []),
+    ...(document.followUpReminderIds ?? []),
+  ];
 }
 
 // ---- Cloud sync state (docs/VAULT_BRIDGE_DESIGN.md §3.2) ------------------------------------

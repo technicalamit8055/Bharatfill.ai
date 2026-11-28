@@ -63,7 +63,13 @@ import type { ReadingState } from '../../lib/ocr/use-document-reading';
 import { formatDateOfBirth, MONTH_KEYS } from '../../lib/profile/date-of-birth';
 import type { SessionPage } from '../../lib/scan/capture-session';
 import { categoryOf, VAULT_CATEGORIES, type VaultCategoryKey } from '../../lib/vault/categories';
-import { type EverydayKind, reminderRuleFor, suggestedDate } from '../../lib/vault/everyday';
+import {
+  type EverydayKind,
+  expiryFromIssue,
+  issueDateOf,
+  reminderRuleFor,
+  suggestedDate,
+} from '../../lib/vault/everyday';
 import {
   addTag,
   categoryAfterTypeChange,
@@ -115,6 +121,11 @@ export type SaveDocumentScreenProps = {
   readonly onEditScan: () => void;
   /** Asks for permission to notify. Resolves to whether reminders can be scheduled. */
   readonly onEnableReminder: () => Promise<boolean>;
+  /**
+   * Whether reminders are already allowed, never prompting. When a certificate's expiry is read
+   * from its issue date, the reminder turns on by itself only if this says yes.
+   */
+  readonly canRemindWithoutAsking?: () => Promise<boolean>;
   /** The validated details; `expiresOn` is set when the reminder is on. */
   readonly onSave: (details: DocumentDetails) => void;
   /**
@@ -148,6 +159,7 @@ export function SaveDocumentScreen({
   onBack,
   onEditScan,
   onEnableReminder,
+  canRemindWithoutAsking,
   onSave,
   reading = NOT_READING,
   qrCard,
@@ -262,7 +274,31 @@ export function SaveDocumentScreen({
     setCategoryChosen(true);
   };
 
+  /**
+   * A certificate valid six months from its issue date: the expiry the reading's issue date
+   * gives. Filled in once, never over a date the citizen set or a reminder they turned off.
+   */
+  const readFields = reading.status === 'done' ? reading.reading.fields : null;
+  const issuedOn = readFields ? issueDateOf(readFields, documentType) : null;
+  const fromIssue = issuedOn ? expiryFromIssue(rule, issuedOn, now) : null;
+  const fromIssueDate = fromIssue && !fromIssue.expired ? fromIssue.expiresOn : null;
+  const reminderTouched = useRef(false);
+  useEffect(() => {
+    if (!fromIssueDate || reminderTouched.current || !canRemindWithoutAsking) return;
+    let live = true;
+    void canRemindWithoutAsking().then((allowed) => {
+      if (!live || !allowed || reminderTouched.current) return;
+      setExpiresOn(fromIssueDate);
+      setReminderOn(true);
+      clearError('expiresOn');
+    });
+    return () => {
+      live = false;
+    };
+  }, [fromIssueDate]);
+
   const toggleReminder = async (on: boolean) => {
+    reminderTouched.current = true;
     if (!on) {
       setReminderOn(false);
       setExpiresOn(null);
@@ -271,13 +307,17 @@ export function SaveDocumentScreen({
     }
     setAskingPermission(true);
     try {
-      if (await onEnableReminder()) setSheet('expiry');
+      if (!(await onEnableReminder())) return;
+      // The date is known from the issue date: set it, with "Change date" beside it.
+      if (fromIssueDate) confirmExpiry(fromIssueDate);
+      else setSheet('expiry');
     } finally {
       setAskingPermission(false);
     }
   };
 
   const confirmExpiry = (isoDate: string) => {
+    reminderTouched.current = true;
     setExpiresOn(isoDate);
     setReminderOn(true);
     clearError('expiresOn');
@@ -483,8 +523,24 @@ export function SaveDocumentScreen({
                       ? t(due ? 'saveDocument.reminder.dueOn' : 'saveDocument.reminder.expiresOn', {
                           date: formatDateOfBirth(expiresOn, monthNames) ?? expiresOn,
                         })
-                      : t(due ? 'saveDocument.reminder.bodyDue' : 'saveDocument.reminder.body')}
+                      : fromIssueDate
+                        ? t('saveDocument.reminder.validTill', {
+                            date: formatDateOfBirth(fromIssueDate, monthNames) ?? fromIssueDate,
+                            months: fromIssue?.months ?? 0,
+                          })
+                        : t(due ? 'saveDocument.reminder.bodyDue' : 'saveDocument.reminder.body')}
                   </Text>
+                  {fromIssue?.expired ? (
+                    <Text style={styles.reminderWarning}>
+                      {t('saveDocument.reminder.issueExpired', {
+                        issued:
+                          formatDateOfBirth(fromIssue.issuedOn, monthNames) ?? fromIssue.issuedOn,
+                        date:
+                          formatDateOfBirth(fromIssue.expiresOn, monthNames) ?? fromIssue.expiresOn,
+                        months: fromIssue.months,
+                      })}
+                    </Text>
+                  ) : null}
                 </View>
                 {askingPermission ? (
                   <ActivityIndicator color={palette.brandBlue} />
@@ -508,7 +564,15 @@ export function SaveDocumentScreen({
                         monthNames,
                       ),
                     })}
-                    {expiresOn === suggested ? `\n${t('saveDocument.reminder.checkPaper')}` : ''}
+                    {fromIssue && expiresOn === fromIssueDate
+                      ? `\n${t('saveDocument.reminder.fromIssue', {
+                          months: fromIssue.months,
+                          issued:
+                            formatDateOfBirth(fromIssue.issuedOn, monthNames) ?? fromIssue.issuedOn,
+                        })}`
+                      : expiresOn === suggested
+                        ? `\n${t('saveDocument.reminder.checkPaper')}`
+                        : ''}
                   </Text>
                   <Pressable
                     accessibilityRole="button"
@@ -599,7 +663,7 @@ export function SaveDocumentScreen({
             due ? 'saveDocument.reminder.sheetTitleDue' : 'saveDocument.reminder.sheetTitle',
           )}
           years={expiryYears}
-          value={expiresOn ?? suggested}
+          value={expiresOn ?? fromIssueDate ?? suggested}
           onConfirm={confirmExpiry}
           onClose={() => setSheet(null)}
         />
@@ -1311,6 +1375,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: palette.textMuted,
+  },
+  /** A certificate whose six months from issue are already over. */
+  reminderWarning: {
+    marginTop: 6,
+    fontSize: 13,
+    fontWeight: '600',
+    color: palette.error,
   },
   link: {
     fontSize: 14,

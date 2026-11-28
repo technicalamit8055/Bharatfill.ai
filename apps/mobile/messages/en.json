@@ -484,7 +484,10 @@
       "bodyDue": "Get notified before the due date",
       "dueOn": "Due on {date}",
       "sheetTitleDue": "Due date",
-      "checkPaper": "Suggested date. Check it against your paper."
+      "checkPaper": "Suggested date. Check it against your paper.",
+      "validTill": "Valid till {date}, {months} months from its issue date. Turn on to be reminded a month before.",
+      "fromIssue": "Set {months} months from the issue date on the paper ({issued}). Check it matches.",
+      "issueExpired": "Issued on {issued}. Certificates like this are valid for {months} months, so it expired on {date}. Get a fresh one at a centre."
     },
     "save": "Save to Vault",
     "saving": "Saving…",

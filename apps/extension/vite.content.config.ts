@@ -34,6 +34,10 @@ export default defineConfig({
         root,
         '../../packages/form-engine/src/constraints.ts',
       ),
+      '@assistigo/form-engine/choice-aliases': path.resolve(
+        root,
+        '../../packages/form-engine/src/choice-aliases.ts',
+      ),
       '@assistigo/form-engine': path.resolve(root, '../../packages/form-engine/src/index.ts'),
       '@': path.resolve(root, 'src'),
     },

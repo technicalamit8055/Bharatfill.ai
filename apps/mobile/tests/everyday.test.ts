@@ -12,8 +12,11 @@ import en from '../messages/en.json';
 import hi from '../messages/hi.json';
 import { planSync } from '../lib/cloud/sync-plan';
 import {
+  CERTIFICATE_VALIDITY_MONTHS,
   daysUntil,
   EVERYDAY_KINDS,
+  expiryFromIssue,
+  issueDateOf,
   reminderRuleFor,
   suggestedDate,
   upcomingMessage,
@@ -22,6 +25,7 @@ import {
 } from '../lib/vault/everyday';
 import {
   reminderPlanFor,
+  reminderPlansFor,
   resolveTypeChoice,
   SAVE_TYPE_CHOICES,
   type SaveDocumentForm,
@@ -262,6 +266,147 @@ describe('suggested date', () => {
       expect(validateSaveDocument({ ...FORM, everydayKind: kind, expiresOn: date }, NOW).ok).toBe(
         true,
       );
+    }
+  });
+});
+
+describe('certificate expiry from its issue date', () => {
+  const certificate = reminderRuleFor({ documentType: 'income_certificate' });
+
+  it('is six months after the issue date for income, caste and residence certificates', () => {
+    for (const documentType of [
+      'income_certificate',
+      'caste_certificate',
+      'residence_certificate',
+    ] as const) {
+      const rule = reminderRuleFor({ documentType });
+      expect(rule.validityFromIssueMonths, documentType).toBe(CERTIFICATE_VALIDITY_MONTHS);
+      expect(expiryFromIssue(rule, '2026-08-10', NOW)).toEqual({
+        issuedOn: '2026-08-10',
+        expiresOn: '2027-02-10',
+        expired: false,
+        months: 6,
+      });
+    }
+  });
+
+  it('clamps to the end of a shorter month', () => {
+    expect(expiryFromIssue(certificate, '2026-08-31', NOW)?.expiresOn).toBe('2027-02-28');
+  });
+
+  it('says when the six months are already over', () => {
+    expect(expiryFromIssue(certificate, '2026-03-01', NOW)).toMatchObject({
+      expiresOn: '2026-09-01',
+      expired: true,
+    });
+    // Running out today counts as expired: the expiry check wants a date after today.
+    expect(expiryFromIssue(certificate, '2026-03-24', NOW)?.expired).toBe(true);
+  });
+
+  it('has none for a paper with its own expiry, or an issue date in the future', () => {
+    expect(expiryFromIssue(reminderRuleFor({ documentType: 'pan' }), '2026-08-10', NOW)).toBeNull();
+    expect(
+      expiryFromIssue(reminderRuleFor({ everydayKind: 'vehicle_puc' }), '2026-08-10', NOW),
+    ).toBeNull();
+    expect(expiryFromIssue(certificate, '2026-09-25', NOW)).toBeNull();
+    expect(expiryFromIssue(certificate, 'not a date', NOW)).toBeNull();
+  });
+
+  it('gives a date the save check accepts, reminded a month ahead', () => {
+    const expiry = expiryFromIssue(certificate, '2026-08-10', NOW);
+    expect(expiry).not.toBeNull();
+    const expiresOn = expiry?.expiresOn ?? '';
+    expect(
+      validateSaveDocument(
+        { ...FORM, documentType: 'income_certificate', everydayKind: null, expiresOn },
+        NOW,
+      ).ok,
+    ).toBe(true);
+    expect(reminderPlanFor({ documentType: 'income_certificate', expiresOn }, NOW)?.at).toEqual(
+      new Date(2027, 0, 11, 9, 0, 0),
+    );
+  });
+
+  it('falls back to 20 days when a month is already gone', () => {
+    // Expires 1 Nov: 30 days before is 2 Oct, 20 days before is 12 Oct; on 5 Oct, the 20-day one.
+    expect(
+      reminderPlanFor(
+        { documentType: 'caste_certificate', expiresOn: '2026-11-01' },
+        new Date(2026, 9, 5, 10),
+      )?.at,
+    ).toEqual(new Date(2026, 9, 12, 9, 0, 0));
+  });
+
+  it('notifies twice: a month before and again at 20 days', () => {
+    const plans = reminderPlansFor(
+      { documentType: 'income_certificate', expiresOn: '2027-02-10' },
+      NOW,
+    );
+    expect(plans.map((plan) => plan.at)).toEqual([
+      new Date(2027, 0, 11, 9, 0, 0),
+      new Date(2027, 0, 21, 9, 0, 0),
+    ]);
+    expect(plans.every((plan) => plan.expiresOn === '2027-02-10')).toBe(true);
+  });
+
+  it('notifies once when the 20-day mark is the first still ahead, or already gone', () => {
+    // 25 days left: the 20-day notification is the first, with no repeat of it.
+    expect(
+      reminderPlansFor({ documentType: 'caste_certificate', expiresOn: '2026-10-19' }, NOW).map(
+        (plan) => plan.at,
+      ),
+    ).toEqual([new Date(2026, 8, 29, 9, 0, 0)]);
+    // 10 days left: the 7-day one only.
+    expect(
+      reminderPlansFor({ documentType: 'caste_certificate', expiresOn: '2026-10-04' }, NOW).map(
+        (plan) => plan.at,
+      ),
+    ).toEqual([new Date(2026, 8, 27, 9, 0, 0)]);
+  });
+
+  it('keeps one notification for papers without a follow-up, and none without a date', () => {
+    expect(
+      reminderPlansFor({ everydayKind: 'vehicle_puc', expiresOn: '2026-10-08' }, NOW),
+    ).toHaveLength(1);
+    expect(reminderPlansFor({ documentType: 'pan', expiresOn: '2030-08-12' }, NOW)).toHaveLength(1);
+    expect(reminderPlansFor({ documentType: 'income_certificate' }, NOW)).toEqual([]);
+  });
+
+  it("reads the issue date for the certificate's own type", () => {
+    const fields = [
+      { key: 'customer.full_name', value: 'Sample Person' },
+      { key: 'customer.certificate.caste.issue_date', value: '2026-01-05' },
+      { key: 'customer.certificate.income.issue_date', value: '2026-02-07' },
+    ];
+    expect(issueDateOf(fields, 'income_certificate')).toBe('2026-02-07');
+    expect(issueDateOf(fields, 'caste_certificate')).toBe('2026-01-05');
+    // A residence certificate whose date was read under another label still counts.
+    expect(issueDateOf(fields.slice(0, 2), 'residence_certificate')).toBe('2026-01-05');
+  });
+
+  it('reads none for other types, an unread date or one that is not a real date', () => {
+    const fields = [{ key: 'customer.certificate.income.issue_date', value: '2026-02-07' }];
+    expect(issueDateOf(fields, 'pan')).toBeNull();
+    expect(issueDateOf(fields, null)).toBeNull();
+    expect(issueDateOf([], 'income_certificate')).toBeNull();
+    expect(
+      issueDateOf(
+        [{ key: 'customer.certificate.income.issue_date', value: '07/02/2026' }],
+        'income_certificate',
+      ),
+    ).toBeNull();
+    expect(
+      issueDateOf(
+        [{ key: 'customer.certificate.income.issue_date', value: '2026-02-30' }],
+        'income_certificate',
+      ),
+    ).toBeNull();
+  });
+
+  it('has the new copy in both languages', () => {
+    for (const key of ['validTill', 'fromIssue', 'issueExpired']) {
+      expect(typeof lookup(en, `saveDocument.reminder.${key}`), key).toBe('string');
+      expect(typeof lookup(hi, `saveDocument.reminder.${key}`), key).toBe('string');
     }
   });
 });

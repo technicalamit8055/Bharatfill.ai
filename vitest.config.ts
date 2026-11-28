@@ -25,6 +25,10 @@ const alias = {
   '@assistigo/form-engine/safety': path.resolve(root, 'packages/form-engine/src/safety.ts'),
   '@assistigo/form-engine/documents': path.resolve(root, 'packages/form-engine/src/documents.ts'),
   '@assistigo/form-engine/constraints': path.resolve(root, 'packages/form-engine/src/constraints.ts'),
+  '@assistigo/form-engine/choice-aliases': path.resolve(
+    root,
+    'packages/form-engine/src/choice-aliases.ts',
+  ),
   '@assistigo/form-engine/requirement-checklist': path.resolve(
     root,
     'packages/form-engine/src/requirement-checklist.ts',

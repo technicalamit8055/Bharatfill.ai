@@ -11,6 +11,7 @@
     "./safety": "./src/safety.ts",
     "./documents": "./src/documents.ts",
     "./constraints": "./src/constraints.ts",
+    "./choice-aliases": "./src/choice-aliases.ts",
     "./requirement-checklist": "./src/requirement-checklist.ts"
   },
   "scripts": {

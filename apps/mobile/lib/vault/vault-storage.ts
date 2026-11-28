@@ -29,8 +29,13 @@ import * as SecureStore from 'expo-secure-store';
 
 import type { FamilyMember, FamilyRelation, MemberId } from '../family/family';
 import { isDisposableScanFile } from '../scan/scan-session';
-import { cancelExpiryReminder, type ReminderCopy, scheduleExpiryReminder } from './expiry-reminders';
-import { type ReminderPlan, reminderPlanFor } from './save-document';
+import {
+  cancelExpiryReminders,
+  NO_REMINDERS,
+  type ReminderCopy,
+  scheduleExpiryReminders,
+} from './expiry-reminders';
+import { type ReminderPlan, reminderPlansFor } from './save-document';
 import {
   type DetailsChange,
   type DocumentDetails,
@@ -44,6 +49,7 @@ import {
   withMemberChanged,
   withoutMember,
   withReminder,
+  reminderIdsOf,
   INDEX_ASSOCIATED_DATA,
   MAX_PAGES_PER_DOCUMENT,
   pageAssociatedData,
@@ -409,7 +415,7 @@ export async function deleteDocument(id: string): Promise<void> {
   const directory = documentDirectory(id);
   if (directory.exists) directory.delete();
   textCache.delete(id);
-  if (removed?.reminderId) await cancelExpiryReminder(removed.reminderId);
+  if (removed) await cancelExpiryReminders(reminderIdsOf(removed));
   signalVaultChanged();
 }
 
@@ -511,12 +517,10 @@ export async function clearVault(options: { keepPendingCloudDeletes: boolean }):
   for (const document of removed) {
     const directory = documentDirectory(document.id);
     if (directory.exists) directory.delete();
-    if (document.reminderId) {
-      try {
-        await cancelExpiryReminder(document.reminderId);
-      } catch {
-        // A reminder that will not cancel still never names the document; carry on.
-      }
+    try {
+      await cancelExpiryReminders(reminderIdsOf(document));
+    } catch {
+      // A reminder that will not cancel still never names the document; carry on.
     }
   }
   signalVaultChanged();
@@ -578,18 +582,22 @@ async function rewordReminders(
   for (const id of documentIds) {
     const document = findDocument(index, id);
     if (!document?.reminderId || !document.expiresOn) continue;
-    await cancelExpiryReminder(document.reminderId);
+    await cancelExpiryReminders(reminderIdsOf(document));
     const owner = members.find((member) => member.id === document.memberId) ?? null;
-    const plan = reminderPlanFor(document, new Date());
-    let reminderId: string | null = null;
-    if (plan) {
-      try {
-        reminderId = await scheduleExpiryReminder(plan.at, copyFor(owner, plan));
-      } catch {
-        reminderId = null;
-      }
+    let scheduled = NO_REMINDERS;
+    try {
+      scheduled = await scheduleExpiryReminders(reminderPlansFor(document, new Date()), (plan) =>
+        copyFor(owner, plan),
+      );
+    } catch {
+      scheduled = NO_REMINDERS;
     }
-    await exclusive(async () => writeIndex(withReminder(await readIndex(key), id, reminderId), key));
+    await exclusive(async () =>
+      writeIndex(
+        withReminder(await readIndex(key), id, scheduled.reminderId, scheduled.followUpReminderIds),
+        key,
+      ),
+    );
   }
 }
 
@@ -603,7 +611,9 @@ export async function updateFamilyMember(
     const index = await readIndex(key);
     const before = membersOf(index).find((member) => member.id === id);
     await writeIndex(withMemberChanged(index, id, change), key);
-    return before !== undefined && change.relation !== undefined && change.relation !== before.relation;
+    return (
+      before !== undefined && change.relation !== undefined && change.relation !== before.relation
+    );
   });
   if (relationChanged) {
     const owned = (await readIndex(key)).documents.filter((document) => document.memberId === id);
@@ -626,7 +636,7 @@ export async function removeFamilyMember(id: string): Promise<void> {
   for (const document of removed) {
     const directory = documentDirectory(document.id);
     if (directory.exists) directory.delete();
-    if (document.reminderId) await cancelExpiryReminder(document.reminderId);
+    await cancelExpiryReminders(reminderIdsOf(document));
   }
   signalVaultChanged();
 }

@@ -232,6 +232,25 @@ export function reminderPlanFor(
   return at ? { at, expiresOn: document.expiresOn, dateMeaning: rule.dateMeaning } : null;
 }
 
+/**
+ * Every notification a saved document should have now, soonest first: the one
+ * `reminderPlanFor` picks, then the rule's follow-ups (a certificate's 20-day nudge) that fall
+ * after it. Empty when there is none.
+ */
+export function reminderPlansFor(
+  document: Parameters<typeof reminderPlanFor>[0],
+  now: Date,
+): ReminderPlan[] {
+  const first = reminderPlanFor(document, now);
+  if (!first) return [];
+  const plans = [first];
+  for (const lead of reminderRuleFor(document).followUpDays ?? []) {
+    const at = reminderTime(first.expiresOn, now, [lead]);
+    if (at && at.getTime() > (plans.at(-1)?.at.getTime() ?? 0)) plans.push({ ...first, at });
+  }
+  return plans;
+}
+
 // ---- Scan status ----------------------------------------------------------------------------
 
 /**

@@ -67,11 +67,23 @@ export type ReminderRule = {
    */
   readonly leadDays: readonly number[];
   /**
+   * Later days before the date that get a notification of their own, besides the first one
+   * (certificates: a second nudge at 20 days). Each is scheduled only when it falls after the
+   * first notification and is still ahead. Absent: one notification.
+   */
+  readonly followUpDays?: readonly number[];
+  /**
    * Months from today the date picker starts on, for papers whose validity is usually fixed
    * (insurance a year, PUC six months). The citizen still checks it against the paper and
    * confirms. A shorter guess only reminds early, never late.
    */
   readonly suggestedMonths: number | null;
+  /**
+   * For papers valid a fixed time from the day they were issued (income, caste and residence
+   * certificates: six months): the expiry is the printed issue date plus this many months.
+   * Absent where the paper prints its own expiry, or has none.
+   */
+  readonly validityFromIssueMonths?: number;
   /** Null: nothing to offer but opening the document. */
   readonly action: ReminderAction | null;
 };
@@ -127,8 +139,20 @@ const EVERYDAY_RULES: Readonly<Record<EverydayKind, ReminderRule>> = {
   },
 };
 
-/** Certificates (income, caste, domicile) are renewed at a centre: offer it. */
-const CERTIFICATE_RULE: ReminderRule = { ...DEFAULT_RULE, action: 'renew' };
+/** How long an income, caste or residence certificate is taken as valid from its issue date. */
+export const CERTIFICATE_VALIDITY_MONTHS = 6;
+
+/**
+ * Certificates (income, caste, residence) are renewed at a centre: offer it. A fresh one takes
+ * days to weeks, so notify a month out and again at 20 days (Home's card shows it throughout).
+ */
+const CERTIFICATE_RULE: ReminderRule = {
+  ...DEFAULT_RULE,
+  leadDays: [30, 20, 7, 1, 0],
+  followUpDays: [20],
+  validityFromIssueMonths: CERTIFICATE_VALIDITY_MONTHS,
+  action: 'renew',
+};
 
 /** The reminder rule for a saved document: its everyday kind first, then its core type. */
 export function reminderRuleFor(document: {
@@ -148,11 +172,71 @@ export function reminderRuleFor(document: {
  */
 export function suggestedDate(rule: ReminderRule, now: Date): string | null {
   if (rule.suggestedMonths === null) return null;
-  const today = localDateParts(now);
-  const total = today.month - 1 + rule.suggestedMonths;
-  const year = today.year + Math.floor(total / 12);
+  return addMonths(localDateParts(now), rule.suggestedMonths);
+}
+
+/** A date plus whole months, clamped to the month's last day (31 Aug + 6 → 28/29 Feb). */
+function addMonths(from: { year: number; month: number; day: number }, months: number): string {
+  const total = from.month - 1 + months;
+  const year = from.year + Math.floor(total / 12);
   const month = (total % 12) + 1;
-  return toIsoDate({ year, month, day: Math.min(today.day, daysInMonth(year, month)) });
+  return toIsoDate({ year, month, day: Math.min(from.day, daysInMonth(year, month)) });
+}
+
+// ---- Expiry from the issue date -------------------------------------------------------------
+
+const ISSUE_DATE_KEY = /^customer\.certificate\.([a-z]+)\.issue_date$/;
+
+/** The field-key segment of each certificate type: `customer.certificate.<segment>.issue_date`. */
+const CERTIFICATE_SEGMENT: Partial<Record<DocumentType, string>> = {
+  caste_certificate: 'caste',
+  income_certificate: 'income',
+  residence_certificate: 'residence',
+};
+
+/**
+ * The issue date the phone read off a certificate (`lib/ocr/document-reading.ts` keeps
+ * `customer.certificate.<x>.issue_date`, already ISO), preferring the one for `documentType`.
+ * Null when none was read or it is not a real date.
+ */
+export function issueDateOf(
+  fields: readonly { readonly key: string; readonly value: string }[],
+  documentType: DocumentType | null,
+): string | null {
+  const segment = documentType ? CERTIFICATE_SEGMENT[documentType] : undefined;
+  if (!segment) return null;
+  const dates = fields.filter((field) => ISSUE_DATE_KEY.test(field.key));
+  const own = dates.find((field) => ISSUE_DATE_KEY.exec(field.key)?.[1] === segment);
+  const value = (own ?? dates[0])?.value.trim();
+  const parts = value ? parseIsoDate(value) : null;
+  return parts ? toIsoDate(parts) : null;
+}
+
+export type IssueBasedExpiry = {
+  readonly issuedOn: string;
+  readonly expiresOn: string;
+  /** The validity already ran out (the expiry is today or earlier). */
+  readonly expired: boolean;
+  readonly months: number;
+};
+
+/**
+ * When a paper valid for a fixed time from its issue date runs out, by its rule. Null for a
+ * rule without one, or an issue date in the future (a misread: no paper is issued tomorrow).
+ */
+export function expiryFromIssue(
+  rule: ReminderRule,
+  issuedOn: string,
+  now: Date,
+): IssueBasedExpiry | null {
+  const months = rule.validityFromIssueMonths;
+  const issued = parseIsoDate(issuedOn);
+  if (months === undefined || !issued) return null;
+  const days = daysUntil(issuedOn, now);
+  if (days === null || days > 0) return null;
+  const expiresOn = addMonths(issued, months);
+  const left = daysUntil(expiresOn, now);
+  return { issuedOn, expiresOn, expired: left === null || left <= 0, months };
 }
 
 // ---- Counting days --------------------------------------------------------------------------

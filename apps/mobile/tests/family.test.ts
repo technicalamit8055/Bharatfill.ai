@@ -32,6 +32,7 @@ import {
   findDocument,
   parseVaultIndex,
   phoneOnlyForNewDocument,
+  reminderIdsOf,
   serialiseVaultIndex,
   UnknownMemberError,
   type VaultDocument,
@@ -313,6 +314,33 @@ describe('family in the vault index', () => {
     expect(
       findDocument(withReminder(index, AADHAAR_ID, null), AADHAAR_ID)?.reminderId,
     ).toBeUndefined();
+  });
+
+  it('keeps follow-up reminder ids with the reminder, through a save and reload', () => {
+    const index = withReminder(
+      withDocument(EMPTY_VAULT_INDEX, doc(AADHAAR_ID)),
+      AADHAAR_ID,
+      'first',
+      ['twenty-days'],
+    );
+    const saved = findDocument(parseVaultIndex(serialiseVaultIndex(index)) ?? index, AADHAAR_ID);
+    expect(saved?.followUpReminderIds).toEqual(['twenty-days']);
+    expect(saved ? reminderIdsOf(saved) : []).toEqual(['first', 'twenty-days']);
+
+    // Replaced by a single reminder, or cleared: the old follow-ups go too.
+    expect(
+      findDocument(withReminder(index, AADHAAR_ID, 'new'), AADHAAR_ID)?.followUpReminderIds,
+    ).toBeUndefined();
+    const cleared = findDocument(withReminder(index, AADHAAR_ID, null, ['orphan']), AADHAAR_ID);
+    expect(cleared ? reminderIdsOf(cleared) : null).toEqual([]);
+  });
+
+  it('still reads an index saved before follow-ups existed', () => {
+    const old = serialiseVaultIndex(
+      withDocument(EMPTY_VAULT_INDEX, doc(AADHAAR_ID, { reminderId: 'only' })),
+    );
+    const document = findDocument(parseVaultIndex(old) ?? EMPTY_VAULT_INDEX, AADHAAR_ID);
+    expect(document ? reminderIdsOf(document) : null).toEqual(['only']);
   });
 });
 
