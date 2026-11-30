@@ -561,7 +561,7 @@ customer's consent OTP, get time-boxed read access. `docs/DATABASE.md` (0024, 00
       `apps/web/lib/roaming/app-approval.ts` (+ test), `POST/GET/DELETE …/roaming/app-request`,
       `/api/citizen/profile-requests[/:id/approve|deny]`, extension `RoamingAuthBanner`,
       app `components/access/ProfileRequestHost.tsx` (polls every 6 s while open; push is Phase 3)
-- [x] Centre access and trusted centres (migration 0042, 2026-11-23): app Profile → Centre access
+- [x] Centre access and trusted centres (migration 0042, 2026-11-23): app Connect → Cyber cafe access → Manage (moved from Profile, 2026-11-30)
       lists live and recent roaming sessions with Stop; the citizen can trust a centre for
       30 days (approval sheet or a live session), renew in the last week, ≤ 3 at once.
       `lib/roaming/citizen-sessions.ts` (+ test), `/api/citizen/centre-access[/:id/stop|trust]`,
@@ -686,6 +686,13 @@ Remaining:
       and update the Play data-safety form and privacy policy (`CITIZEN_MOBILE_APP_SPEC.md` §8)
 - [ ] **On a device:** the platform scanner — open, cancel, retake, add page, 24-page cap, gallery
       import, cache clean-up, and fallback with Play services disabled
+- [x] Opportunities for You, opt-in opening and deadline alerts, and the Notification &
+      Activity Inbox behind Home's bell; public `GET /api/citizen/schemes` (2026-11-30,
+      `CITIZEN_MOBILE_APP_SPEC.md` §8)
+- [ ] **Product owner:** legal review of the on-phone category and birth year (`SECURITY.md` §2);
+      publish real application windows in Super Admin, and keep them current
+- [ ] **On a device:** Opportunities and the inbox in en and hi; reminder delivery, lock-screen
+      text, reboot, and cancellation on Log out
 - [x] App lock: phone fingerprint / face / screen lock or a 4-digit app PIN, relock after a
       minute away, wrong-PIN waits, Forgot PIN (`lib/security/`, `app/security.tsx`)
 - [ ] **On a device:** Upload — photos, a multi-page PDF, a locked e-Aadhaar (right and wrong
@@ -712,6 +719,21 @@ Remaining:
       document; Save screen card "Ready for your cyber cafe" / "Only on this phone" with an
       override switch; moving an Other document into a section shares it. Older documents keep
       syncing — not yet run on a device
+- [x] One profile per person at each centre (design §18, migration 0053): after the citizen
+      approves, the app account joins the centre's own customer on the verified number (picked
+      by the operator when the centre already has someone on it, otherwise added at once); the
+      app's documents are copied in and follow renames and deletes; one listing, app-row ids
+      redirect (`lib/citizen/centre-profile.ts`, `centre-profile.test.ts`,
+      `rls-tests/citizen_centre_profiles.test.ts`)
+- [x] One sync structure for shared documents (design §19, migration 0054, applied): every copy
+      links to the vault row; uploads from every operator entry point and the joined row reach
+      the app; app uploads reach every joined centre; renames, moves and deletes follow both
+      ways; sync state shown with Retry on both sides (`lib/document-sync`, `sync.test.ts`,
+      `apps/mobile/tests/cloud-sync.test.ts`) — not yet run on a device
+- [ ] Drop the legacy `mirror_document_id` / `app_source_document_id` columns once no old build
+      writes them (design §19 Transitional)
+- [ ] Legal: approval and WhatsApp-code wording for centres keeping copies of synced documents;
+      whether a lock should also remove existing copies (design §18 Open)
 - [x] Centres add documents for app customers (design §17, migration 0047): an operator with a
       live grant uploads onto the app customer's record; the server seals a copy into the
       citizen's cloud vault and the phone pulls it in ("Added by <centre>"). Migration not yet
@@ -735,13 +757,11 @@ Remaining:
       (`docs/AI_PIPELINE.md`) — run 0043 against the database
 - [ ] Sync sweep: unconfirmed uploads and failed byte deletions (needs the jobs scheduler)
 - [ ] Bring synced documents back onto a restored phone
-- [x] Bridge API (design §6): operator lookup, share-code unlock, request status, grant
-      documents, file (access event written before any byte), End; citizen share code,
-      approve / deny, access overview, Stop (`apps/web/lib/vault/`, `lib/citizen/access.ts`,
-      unit-tested in `lib/vault/bridge.test.ts`)
-- [ ] Bridge screens: share-code and approve / deny in the app (Realtime), access history and
-      Stop; dashboard vault section; extension `vault_document` attachments; save-to-customer;
-      consent access modes — design: `docs/VAULT_BRIDGE_DESIGN.md`
+- [x] Share-code vault bridge removed (2026-11-29): superseded by design §13 (app accounts are
+      ordinary customers, reached through the roaming approval). Operator `/api/vault/*`, citizen
+      share-code / request / grant routes, the app's share-code screen and the extension's
+      `VAULT_*` messages are gone; Connect → Share Document says it is not live yet
+- [ ] Consent access modes, access history — design: `docs/VAULT_BRIDGE_DESIGN.md`
 - [ ] Centre directory, location, directions; Connect & Share
 - [x] Portal size presets for photos and signatures: Document Details → More → Export for a
       form (`lib/vault/portal-presets.ts`, `portal-export.ts`, presets from `document-tools`)

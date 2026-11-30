@@ -19,7 +19,8 @@ import { showDialog } from '../lib/dialog/dialog-store';
 import { SaveDocumentScreen } from '../components/save-document/SaveDocumentScreen';
 import { useTranslation } from '../lib/i18n/I18nProvider';
 import { formatDateOfBirth, MONTH_KEYS } from '../lib/profile/date-of-birth';
-import { cloudConfig } from '../lib/cloud/config';
+import { checkCloudReadiness } from '../lib/cloud/sync';
+import { useSyncState } from '../lib/cloud/sync-state';
 import { saveSession, useCaptureSession } from '../lib/scan/capture-session';
 import { PRESET_DOCUMENT_TYPE } from '../lib/scan/presets';
 import {
@@ -35,6 +36,11 @@ export default function SaveDocumentRoute() {
   const { t } = useTranslation();
   const { pages, preset, goal } = useCaptureSession();
   const [saving, setSaving] = useState(false);
+  // Kept current by the tab shell and sign-in; never offers sharing that cannot work.
+  const sync = useSyncState();
+  useEffect(() => {
+    checkCloudReadiness().catch(() => undefined);
+  }, []);
 
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -138,7 +144,7 @@ export default function SaveDocumentRoute() {
       pages={pages}
       saving={saving}
       initialType={goal?.documentType ?? PRESET_DOCUMENT_TYPE[preset]}
-      cloudSync={cloudConfig() !== null}
+      sharing={sync.checking ? null : sync.readiness}
       onBack={back}
       onEditScan={back}
       onEnableReminder={enableReminder}

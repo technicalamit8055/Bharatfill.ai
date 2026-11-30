@@ -43,16 +43,18 @@ export const connectPalette = {
   /** "Find a nearby Common Service Center" hero. */
   heroGradient: ['#DCEAFF', '#EAF3FF', '#F4F9FF'],
 
-  /** White chevron circles on the action cards. */
-  chevronWell: '#FFFFFF',
+  /** Chevrons on white wells (nearby centre card). */
   chevronIcon: '#1E293B',
 
-  actions: {
-    find_nearby: { tile: '#EEF9F2', border: '#D8F0E1', icon: '#16A34A' },
-    share_document: { tile: '#EEF4FF', border: '#DCE8FF', icon: '#1D6BFF' },
-    connections: { tile: '#FFF5EB', border: '#FFE6CF', icon: '#EA6A0C' },
-    request_help: { tile: '#F5F1FF', border: '#E6DCFF', icon: '#7C3AED' },
-  } satisfies Record<string, Omit<Tint, 'badge'>>,
+  /** "Cyber cafe access": live sessions, each with Stop. Text above 4.5:1 on its surface. */
+  access: {
+    rowSurface: '#F4F7FC',
+    icon: '#15703A',
+    trustedSurface: '#E3EDFF',
+    trustedText: '#1D56C9',
+    stop: '#B42318',
+    stopBorder: '#F4C7C3',
+  },
 
   services: {
     form_filling: { tile: '#FFF1F3', border: '#FDDDE3', badge: '#FDDDE3', icon: '#E11D48' },

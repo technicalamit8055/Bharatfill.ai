@@ -1,5 +1,5 @@
 /**
- * Centre access — Profile → Centre access (migration 0042).
+ * Centre access — Connect → Cyber cafe access → Manage (migration 0042).
  *
  * Every cyber cafe / centre that can use the citizen's saved details right now, with the time
  * left and a Stop button; trusted centres (30 days) marked, with "Trust for 30 days" on a short
@@ -37,14 +37,13 @@ import {
 } from '../../lib/access/centre-access';
 import type { CentreAccess, CentreProfile } from '../../lib/cloud/citizen-api';
 import type { CentreAccessState } from '../../lib/cloud/use-centre-access';
+import type { CentreAccessBusy } from '../../lib/cloud/use-centre-access-actions';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { formatVaultDate } from '../../lib/vault/vault-screen';
 import { CONTENT_MAX_WIDTH, PAGE_PADDING } from '../home/layout';
 import { profilePalette as palette } from '../profile/palette';
 
-export type CentreAccessBusy =
-  | { readonly grantId: string; readonly action: 'stop' | 'trust' }
-  | { readonly customerId: string; readonly action: 'lock' | 'unlock' };
+export type { CentreAccessBusy };
 
 export type CentreAccessScreenProps = {
   readonly state: CentreAccessState;

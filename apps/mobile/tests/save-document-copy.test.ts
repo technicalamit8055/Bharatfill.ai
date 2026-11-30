@@ -38,7 +38,10 @@ const RENDERED_KEYS = [
   ...Object.keys(en.saveDocument.folder).map((key) => `saveDocument.folder.${key}`),
   ...Object.keys(en.saveDocument.tags).map((key) => `saveDocument.tags.${key}`),
   'saveDocument.secure.title',
-  ...Object.keys(en.saveDocument.sharing).map((key) => `saveDocument.sharing.${key}`),
+  // The reasons for not sharing (`sharing.unavailable.*`) are checked in sync-copy.test.ts.
+  ...Object.entries(en.saveDocument.sharing)
+    .filter(([, value]) => typeof value === 'string')
+    .map(([key]) => `saveDocument.sharing.${key}`),
   'saveDocument.secure.body',
   ...Object.keys(en.saveDocument.reminder).map((key) => `saveDocument.reminder.${key}`),
   'saveDocument.save',

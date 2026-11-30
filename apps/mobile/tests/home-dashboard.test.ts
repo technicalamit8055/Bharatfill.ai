@@ -152,9 +152,8 @@ describe('rowLayout', () => {
 });
 
 describe('EMPTY_HOME_DASHBOARD', () => {
-  it('claims no name, no alerts and no documents', () => {
+  it('claims no name and no documents', () => {
     expect(EMPTY_HOME_DASHBOARD.citizenName).toBeNull();
-    expect(EMPTY_HOME_DASHBOARD.hasUnreadNotifications).toBe(false);
     expect(EMPTY_HOME_DASHBOARD.recentDocuments).toEqual([]);
     for (const category of VAULT_CATEGORIES) {
       expect(EMPTY_HOME_DASHBOARD.documentCounts[category]).toBe(0);

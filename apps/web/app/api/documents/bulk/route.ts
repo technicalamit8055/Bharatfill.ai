@@ -5,6 +5,8 @@ import { logger } from '@/lib/api/logger';
 import { removeObject } from '@/lib/documents/storage';
 import { bulkDeleteSchema } from '@/lib/documents/schema';
 import type { DocumentRow } from '@/lib/supabase/database.types';
+import { withdrawCentreFile } from '@/lib/document-sync';
+import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 /**
  * DELETE /api/documents/bulk
@@ -36,8 +38,16 @@ export const DELETE = handler('api.documents.bulk_delete', async (request) => {
   const deleted: string[] = [];
   const failed: string[] = [];
 
+  const admin = createSupabaseAdminClient();
   for (const row of rows) {
     try {
+      // Taken back from the customer's BharatDoc app when this centre put it there.
+      await withdrawCentreFile(admin, {
+        file: { kind: 'document', id: row.id },
+        organizationId: context.organization.id,
+        operatorId: context.userId,
+      });
+
       // Remove the bytes first, same ordering as the single-document route: if this fails the
       // row stays live and the operator can retry, rather than leaving an orphaned object.
       try {

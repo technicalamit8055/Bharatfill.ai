@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { createHmac, randomBytes, randomInt } from 'node:crypto';
-import { SHARE_CODE_LENGTH, providerUnavailable } from '@assistigo/core';
+import { createHmac, randomBytes } from 'node:crypto';
+import { providerUnavailable } from '@assistigo/core';
 import { decryptField, encryptField, safeEqual } from '@assistigo/core/privacy/crypto';
 import { serverEnv } from '../env';
 
@@ -15,9 +15,6 @@ import { serverEnv } from '../env';
  *                  every page before upload. Deleting the wrapped row destroys the vault.
  *   PIN HMAC       HMAC-SHA256 under a key derived from the master key, over `<citizen_id>:<pin>`
  *                  — a leaked table alone cannot be brute-forced, and equal PINs never match.
- *   mobile HMAC    the same, over the 10-digit number, so lookup limits can count per number
- *                  without storing numbers of people who never signed up.
- *   share code     six random digits; only a salted HMAC is stored (as roaming OTPs, 0024).
  *
  * Every function takes an optional explicit master key for tests; production reads the env.
  * Unset or malformed key → `errors.vault.unavailable`: the feature fails closed.
@@ -41,7 +38,6 @@ function derivedKey(label: string, explicit?: string): Buffer {
 }
 
 const PIN_LABEL = 'assistigo.vault.pin.v1';
-const MOBILE_LABEL = 'assistigo.vault.mobile.v1';
 
 const keyAad = (citizenId: string) => `${citizenId}:vault_key`;
 
@@ -76,27 +72,4 @@ export function matchesVaultPin(
   explicit?: string,
 ): boolean {
   return safeEqual(vaultPinHmac(citizenId, pin, explicit), expected);
-}
-
-/** `mobile` is the normalised 10-digit number. */
-export function mobileHmac(mobile: string, explicit?: string): string {
-  return createHmac('sha256', derivedKey(MOBILE_LABEL, explicit))
-    .update(mobile, 'utf8')
-    .digest('hex');
-}
-
-export function generateShareCode(): string {
-  return String(randomInt(0, 10 ** SHARE_CODE_LENGTH)).padStart(SHARE_CODE_LENGTH, '0');
-}
-
-export function newCodeSalt(): string {
-  return randomBytes(24).toString('hex');
-}
-
-export function shareCodeHmac(code: string, salt: string): string {
-  return createHmac('sha256', salt).update(code, 'utf8').digest('hex');
-}
-
-export function matchesShareCode(code: string, salt: string, expected: string): boolean {
-  return safeEqual(shareCodeHmac(code, salt), expected);
 }

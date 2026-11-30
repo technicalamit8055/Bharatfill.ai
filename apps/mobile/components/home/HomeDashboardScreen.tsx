@@ -12,11 +12,17 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { DocumentChecklistItem } from '../../lib/checklist/checklist';
-import type { HomeDashboard, QuickScanMode, RecentDocument } from '../../lib/home/dashboard';
+import type {
+  HomeDashboard,
+  OpportunitySummary,
+  QuickScanMode,
+  RecentDocument,
+} from '../../lib/home/dashboard';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { CscConnectBanner } from './CscConnectBanner';
 import { DocumentChecklistCard } from './DocumentChecklistCard';
 import { HomeHeader } from './HomeHeader';
+import { OpportunitiesCard } from './OpportunitiesCard';
 import { CONTENT_MAX_WIDTH, PAGE_PADDING } from './layout';
 import { homePalette as palette } from './palette';
 import { QuickActions } from './QuickActions';
@@ -33,6 +39,10 @@ export type HomeDashboardScreenProps = {
   readonly onUpload: () => void;
   readonly onChecklistItem: (item: DocumentChecklistItem) => void;
   readonly onOpenChecklist: () => void;
+  /** The inbox has entries not seen yet. */
+  readonly hasUnreadNotifications: boolean;
+  readonly opportunitySummary: OpportunitySummary | null;
+  readonly onOpenOpportunities: () => void;
   readonly onOpenNotifications: () => void;
   readonly onOpenProfile: () => void;
   readonly onConnect: () => void;
@@ -47,6 +57,9 @@ export function HomeDashboardScreen({
   onUpload,
   onChecklistItem,
   onOpenChecklist,
+  hasUnreadNotifications,
+  opportunitySummary,
+  onOpenOpportunities,
   onOpenNotifications,
   onOpenProfile,
   onConnect,
@@ -64,7 +77,7 @@ export function HomeDashboardScreen({
         <View style={styles.content}>
           <HomeHeader
             citizenName={dashboard.citizenName}
-            hasUnreadNotifications={dashboard.hasUnreadNotifications}
+            hasUnreadNotifications={hasUnreadNotifications}
             onOpenNotifications={onOpenNotifications}
             onOpenProfile={onOpenProfile}
           />
@@ -80,6 +93,8 @@ export function HomeDashboardScreen({
               onOpen={onOpenChecklist}
             />
           ) : null}
+
+          <OpportunitiesCard summary={opportunitySummary} onOpen={onOpenOpportunities} />
 
           <CscConnectBanner width={contentWidth} onConnect={onConnect} />
 

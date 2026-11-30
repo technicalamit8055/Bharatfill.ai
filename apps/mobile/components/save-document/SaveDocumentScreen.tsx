@@ -54,6 +54,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { CloudReadiness } from '../../lib/cloud/sync-plan';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { formatDateOfBirth, MONTH_KEYS } from '../../lib/profile/date-of-birth';
 import type { SessionPage } from '../../lib/scan/capture-session';
@@ -98,8 +99,13 @@ export type SaveDocumentScreenProps = {
   readonly saving: boolean;
   /** The type to start on, for a scan made with a preset that knows what it is. */
   readonly initialType: DocumentType | null;
-  /** Cloud sync is built in, so the card offers "ready for a cyber cafe" or "only on this phone". */
-  readonly cloudSync: boolean;
+  /**
+   * Whether documents can reach a cyber cafe from this phone. `ready` offers the "ready for a
+   * cyber cafe" / "only on this phone" switch; any other state says what is missing instead, so
+   * the switch never looks on while nothing can be shared. Null (offline build, or not known
+   * yet) shows the plain security note.
+   */
+  readonly sharing: CloudReadiness | null;
   readonly onBack: () => void;
   readonly onEditScan: () => void;
   /** Asks for permission to notify. Resolves to whether reminders can be scheduled. */
@@ -112,7 +118,7 @@ export function SaveDocumentScreen({
   pages,
   saving,
   initialType,
-  cloudSync,
+  sharing,
   onBack,
   onEditScan,
   onEnableReminder,
@@ -208,7 +214,8 @@ export function SaveDocumentScreen({
         category,
         tags,
         expiresOn: reminderOn ? expiresOn : null,
-        phoneOnly: cloudSync ? phoneOnlyChoice : null,
+        // Only a choice the citizen could really make counts; otherwise the type decides.
+        phoneOnly: sharing === 'ready' ? phoneOnlyChoice : null,
       },
       new Date(),
     );
@@ -320,11 +327,13 @@ export function SaveDocumentScreen({
             <TagEditor tags={tags} onChange={setTags} />
 
             {/* ---- Security note, or where the document will be ---- */}
-            {cloudSync ? (
+            {sharing === 'ready' ? (
               <SharingCard
                 phoneOnly={phoneOnly}
                 onChange={(shared) => setPhoneOnlyChoice(!shared)}
               />
+            ) : sharing !== null && sharing !== 'unavailable' ? (
+              <SharingUnavailableCard reason={sharing} />
             ) : (
               <View style={styles.secureCard}>
                 <View style={styles.secureBadge}>
@@ -460,6 +469,32 @@ export function SaveDocumentScreen({
           onClose={() => setSheet(null)}
         />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Sharing cannot work from this phone yet (signed out, Vault PIN not entered here, another
+ * account's vault, backup off): no switch, just what is missing. Nothing on this screen leads
+ * away from it, so the scan is never lost; signing in is on Profile and the Vault banner.
+ */
+function SharingUnavailableCard({
+  reason,
+}: {
+  readonly reason: Exclude<CloudReadiness, 'ready' | 'unavailable'>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.secureCard}>
+      <View style={styles.secureBadge}>
+        <Smartphone color={palette.onBrand} size={26} strokeWidth={2} />
+      </View>
+      <View style={styles.cardCopy}>
+        <Text style={styles.cardTitle}>{t('saveDocument.sharing.unavailableTitle')}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.cardBody}>
+          {t(`saveDocument.sharing.unavailable.${reason}`)}
+        </Text>
+      </View>
     </View>
   );
 }

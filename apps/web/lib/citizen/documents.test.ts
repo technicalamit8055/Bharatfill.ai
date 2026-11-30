@@ -1,6 +1,6 @@
 /**
  * Document sync service (apps/web/lib/citizen/documents.ts) against an in-memory stand-in for
- * the service-role client: the rules that RLS cannot test because the service role bypasses it —
+ * the service-role client (lib/document-sync/testing): the rules that RLS cannot test because the service role bypasses it —
  * the device proof, the sync-off switch, upload verification, and per-citizen scoping.
  * Fixture ids only; no real citizen data.
  */
@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CITIZEN_DEVICE_HEADER, VAULT_FILE_OVERHEAD_BYTES, isAppError } from '@assistigo/core';
+import { fakeSupabase } from '../document-sync/testing/fake-supabase';
 import type { CitizenContext } from './context';
 import {
   confirmUpload,
@@ -19,78 +20,7 @@ import {
 
 type Row = Record<string, unknown>;
 
-/** Just enough of supabase-js's query builder for documents.ts. */
-function fakeAdmin(tables: Record<string, Row[]>, objects: Map<string, Buffer>) {
-  function builder(table: string) {
-    const filters: ((row: Row) => boolean)[] = [];
-    let op: 'select' | 'insert' | 'update' | 'delete' = 'select';
-    let payload: Row = {};
-    const rows = () => (tables[table] ??= []);
-    const matching = () => rows().filter((row) => filters.every((f) => f(row)));
-
-    function run(): { data: Row[]; error: null } {
-      if (op === 'insert') {
-        const row = { created_at: 'now', updated_at: 'now', deleted_at: null, ...payload };
-        rows().push(row);
-        return { data: [row], error: null };
-      }
-      if (op === 'update') {
-        const hit = matching();
-        for (const row of hit) Object.assign(row, payload);
-        return { data: hit, error: null };
-      }
-      if (op === 'delete') {
-        const hit = matching();
-        tables[table] = rows().filter((row) => !hit.includes(row));
-        return { data: hit, error: null };
-      }
-      return { data: matching(), error: null };
-    }
-
-    const api = {
-      select: () => api,
-      insert: (row: Row) => ((op = 'insert'), (payload = row), api),
-      update: (row: Row) => ((op = 'update'), (payload = row), api),
-      delete: () => ((op = 'delete'), api),
-      eq: (column: string, value: unknown) => (filters.push((row) => row[column] === value), api),
-      is: (column: string, value: unknown) => (
-        filters.push((row) => (row[column] ?? null) === value),
-        api
-      ),
-      order: () => api,
-      limit: () => api,
-      maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
-      single: async () => {
-        const row = run().data[0];
-        return row ? { data: row, error: null } : { data: null, error: new Error('no row') };
-      },
-      then: (resolve: (value: { data: Row[]; error: null }) => unknown) => resolve(run()),
-    };
-    return api;
-  }
-
-  return {
-    from: builder,
-    storage: {
-      from: () => ({
-        createSignedUploadUrl: async (path: string) => ({
-          data: { signedUrl: `https://storage.test/upload/${path}?token=t`, path, token: 't' },
-          error: null,
-        }),
-        download: async (path: string) => {
-          const bytes = objects.get(path);
-          return bytes
-            ? { data: new Blob([new Uint8Array(bytes)]), error: null }
-            : { data: null, error: new Error('missing') };
-        },
-        remove: async (paths: string[]) => {
-          for (const path of paths) objects.delete(path);
-          return { data: [], error: null };
-        },
-      }),
-    },
-  };
-}
+const VAULT = 'citizen-vault';
 
 const CITIZEN = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -134,7 +64,7 @@ beforeEach(() => {
     citizen_vault_documents: [],
   };
   objects = new Map();
-  const admin = fakeAdmin(tables, objects);
+  const admin = fakeSupabase(tables, objects);
   context = {
     citizenId: CITIZEN,
     phone: null,
@@ -185,7 +115,7 @@ describe('upload', () => {
   it('marks the document ready when length and SHA-256 match', async () => {
     const { document } = await createUploadIntent(context, INTENT);
     const sealed = Buffer.alloc(INTENT.sizeBytes + VAULT_FILE_OVERHEAD_BYTES, 7);
-    objects.set(`citizen/${CITIZEN}/${document.id}`, sealed);
+    objects.set(`${VAULT}/citizen/${CITIZEN}/${document.id}`, sealed);
     const sha = createHash('sha256').update(sealed).digest('hex');
 
     const confirmed = await confirmUpload(context, document.id, sha);
@@ -196,12 +126,12 @@ describe('upload', () => {
   it('removes both row and bytes when the upload does not match', async () => {
     const { document } = await createUploadIntent(context, INTENT);
     const path = `citizen/${CITIZEN}/${document.id}`;
-    objects.set(path, Buffer.alloc(10));
+    objects.set(`${VAULT}/${path}`, Buffer.alloc(10));
 
     expect(await messageKeyOf(confirmUpload(context, document.id, 'a'.repeat(64)))).toBe(
       'errors.vault.upload_mismatch',
     );
-    expect(objects.has(path)).toBe(false);
+    expect(objects.has(`${VAULT}/${path}`)).toBe(false);
     expect(tables.citizen_vault_documents).toHaveLength(0);
   });
 
@@ -214,7 +144,7 @@ describe('upload', () => {
       status: 'pending',
       deleted_at: null,
     });
-    expect(await listVaultDocuments(context)).toHaveLength(0);
+    expect((await listVaultDocuments(context)).documents).toHaveLength(0);
     expect(
       await messageKeyOf(
         confirmUpload(context, '55555555-5555-4555-8555-555555555555', 'a'.repeat(64)),
@@ -230,9 +160,9 @@ describe('delete', () => {
   it('hides the row at once and removes the bytes', async () => {
     const { document } = await createUploadIntent(context, INTENT);
     const path = `citizen/${CITIZEN}/${document.id}`;
-    objects.set(path, Buffer.alloc(1));
+    objects.set(`${VAULT}/${path}`, Buffer.alloc(1));
     await deleteVaultDocument(context, document.id);
-    expect(objects.has(path)).toBe(false);
-    expect(await listVaultDocuments(context)).toHaveLength(0);
+    expect(objects.has(`${VAULT}/${path}`)).toBe(false);
+    expect((await listVaultDocuments(context)).documents).toHaveLength(0);
   });
 });

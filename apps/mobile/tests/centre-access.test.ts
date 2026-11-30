@@ -11,6 +11,7 @@ import hi from '../messages/hi.json';
 import {
   endedKey,
   groupCentreAccess,
+  liveAccessPreview,
   liveTrustedCount,
   MAX_TRUSTED_CENTRES,
   RENEW_WINDOW_DAYS,
@@ -42,6 +43,31 @@ function session(overrides: Partial<CentreAccess> = {}): CentreAccess {
     ...overrides,
   };
 }
+
+describe('Connect preview', () => {
+  it('lists live sessions only, trusted first, up to the limit', () => {
+    const trusted = session({ trusted: true, expiresAt: at(20 * DAY) });
+    const soon = session({ expiresAt: at(HOUR) });
+    const later = session({ expiresAt: at(3 * HOUR) });
+    const ended = session({ state: 'ended_by_you', endedAt: at(-HOUR) });
+    const extra = session({ expiresAt: at(4 * HOUR) });
+
+    const preview = liveAccessPreview([later, ended, soon, extra, trusted], NOW);
+    expect(preview.shown.map((each) => each.grantId)).toEqual([
+      trusted.grantId,
+      soon.grantId,
+      later.grantId,
+    ]);
+    expect(preview.more).toBe(1);
+  });
+
+  it('is empty when nothing is live', () => {
+    expect(liveAccessPreview([session({ expiresAt: at(-HOUR) })], NOW)).toEqual({
+      shown: [],
+      more: 0,
+    });
+  });
+});
 
 describe('grouping', () => {
   it('puts trusted centres first, then the soonest to end; ended ones newest first', () => {
@@ -185,9 +211,6 @@ describe('citizen API', () => {
 
 describe('copy', () => {
   const KEYS = [
-    'profile.menu.centres.title',
-    'profile.menu.centres.subtitle',
-    'profile.unavailable.centres',
     'profileRequest.durations.m43200',
     ...[
       'title',

@@ -4,9 +4,18 @@
  * same pieces under a larger thumbnail. Tapping the thumbnail or the text opens the document.
  */
 
-import { EllipsisVertical, Star } from 'lucide-react-native';
+import {
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  EllipsisVertical,
+  type LucideIcon,
+  Smartphone,
+  Star,
+} from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { SyncBadge } from '../../lib/cloud/sync-plan';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { metaLine, type VaultItem, type VaultLayout } from '../../lib/vault/vault-screen';
 import { DocumentThumbnail } from './DocumentThumbnail';
@@ -37,7 +46,11 @@ export function DocumentCard({
     <View style={[styles.card, grid ? styles.gridCard : styles.listCard]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}, ${meta}`}
+        accessibilityLabel={
+          item.syncBadge
+            ? `${item.title}, ${meta}, ${t(`vault.sync.badge.${item.syncBadge}`)}`
+            : `${item.title}, ${meta}`
+        }
         onPress={() => onOpen(item)}
         style={({ pressed }) => [styles.open, grid && styles.gridOpen, pressed && styles.pressed]}
       >
@@ -56,6 +69,7 @@ export function DocumentCard({
             {meta}
           </Text>
           <Tags item={item} />
+          {item.syncBadge ? <SyncMark badge={item.syncBadge} /> : null}
         </View>
       </Pressable>
 
@@ -91,6 +105,28 @@ export function DocumentCard({
   );
 }
 
+const SYNC_ICONS: Readonly<Record<SyncBadge, LucideIcon>> = {
+  synced: CircleCheck,
+  pending: Clock,
+  failed: CircleAlert,
+  phone_only: Smartphone,
+};
+
+/** "Backed up", "Waiting to sync", "Not backed up" or "Only on this phone", with its icon. */
+function SyncMark({ badge }: { readonly badge: SyncBadge }) {
+  const { t } = useTranslation();
+  const Icon = SYNC_ICONS[badge];
+  const color = palette.sync[badge];
+  return (
+    <View style={styles.syncMark}>
+      <Icon color={color} size={14} strokeWidth={2.4} />
+      <Text numberOfLines={1} style={[styles.syncLabel, { color }]}>
+        {t(`vault.sync.badge.${badge}`)}
+      </Text>
+    </View>
+  );
+}
+
 function Tags({ item }: { readonly item: VaultItem }) {
   const { t } = useTranslation();
   if (item.category === null && item.tag === null) return null;
@@ -117,6 +153,17 @@ function Tags({ item }: { readonly item: VaultItem }) {
 }
 
 const styles = StyleSheet.create({
+  syncMark: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+  },
+  syncLabel: {
+    flexShrink: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
   card: {
     borderRadius: 16,
     borderWidth: 1,

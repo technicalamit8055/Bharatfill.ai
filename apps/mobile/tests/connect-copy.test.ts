@@ -1,19 +1,14 @@
 /**
- * Guards the Connect tab copy: every key the screen renders, including the ones built from an
- * action, a help topic, a centre's services or an unavailable feature, must resolve in both
- * catalogues — and keep the placeholders the screen fills in.
+ * Guards the Connect tab copy: every key the screen renders, including the ones built from a
+ * help topic, a centre's services, Cyber cafe access or an unavailable feature, must resolve in
+ * both catalogues — and keep the placeholders the screen fills in.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import en from '../messages/en.json';
 import hi from '../messages/hi.json';
-import {
-  CONNECT_ACTIONS,
-  CSC_HELP_TOPICS,
-  CSC_OFFERINGS,
-  WEEKDAYS,
-} from '../lib/connect/connect-screen';
+import { CSC_HELP_TOPICS, CSC_OFFERINGS, WEEKDAYS } from '../lib/connect/connect-screen';
 import { NEARBY_VIEWS } from '../lib/connect/nearby-search';
 
 const RENDERED_KEYS = [
@@ -26,14 +21,18 @@ const RENDERED_KEYS = [
   'connect.hero.title',
   'connect.hero.body',
   'connect.hero.action',
-  ...CONNECT_ACTIONS.flatMap((action) => [
-    `connect.actions.${action}.title`,
-    `connect.actions.${action}.body`,
-  ]),
-  // Find Nearby opens Nearby CSC Centers; the other actions are not live yet.
-  ...CONNECT_ACTIONS.filter((action) => action !== 'find_nearby').map(
-    (action) => `connect.unavailable.${action}`,
-  ),
+  ...Object.keys(en.connect.access).map((key) => `connect.access.${key}`),
+  // A live session on Cyber cafe access, as on Centre access.
+  'centreAccess.unknownCentre',
+  'centreAccess.trustedBadge',
+  'centreAccess.stop',
+  'centreAccess.stopLabel',
+  'centreAccess.left.days',
+  'centreAccess.left.hours',
+  'centreAccess.left.minutes',
+  'centreAccess.left.none',
+  'common.loading',
+  'common.retry',
   ...Object.keys(en.connect.nearby).map((key) => `connect.nearby.${key}`),
   ...Object.keys(en.connect.finder)
     .filter((key) => key !== 'views')
@@ -42,12 +41,12 @@ const RENDERED_KEYS = [
   ...CSC_OFFERINGS.map((offering) => `connect.offerings.${offering}`),
   'connect.services.title',
   'connect.services.viewAll',
-  'connect.services.viewAllHint',
   ...CSC_HELP_TOPICS.flatMap((topic) => [
     `connect.services.${topic}.title`,
     `connect.services.${topic}.caption`,
   ]),
-  'connect.unavailable.services',
+  // A centre's Connect button, on Nearby and centre details: not live yet.
+  'connect.unavailable.share_document',
   'connect.unavailable.location',
   'connect.unavailable.directions',
   'connect.unavailable.notify',
@@ -86,6 +85,7 @@ const PLACEHOLDERS: Record<string, readonly string[]> = {
   'connect.centre.range': ['{from}', '{to}'],
   'connect.centre.am': ['{time}'],
   'connect.centre.pm': ['{time}'],
+  'connect.access.more': ['{count}'],
 };
 
 function lookup(dictionary: unknown, key: string): unknown {
@@ -129,5 +129,11 @@ describe('connect copy', () => {
   it('tells the citizen nothing was shared or located when a feature is not live', () => {
     expect(en.connect.unavailable.share_document).toMatch(/nothing has been shared/i);
     expect(en.connect.unavailable.location).toMatch(/location has not been used/i);
+  });
+
+  it('offers no placeholder actions on the Connect tab', () => {
+    expect(en.connect).not.toHaveProperty('actions');
+    expect(en.connect.unavailable).not.toHaveProperty('connections');
+    expect(en.connect.unavailable).not.toHaveProperty('request_help');
   });
 });

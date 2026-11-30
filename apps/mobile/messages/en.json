@@ -27,7 +27,6 @@
     "tagline": "आपके महत्वपूर्ण दस्तावेज़, हमेशा आपके साथ",
     "notifications": "Notifications",
     "notificationsUnread": "Notifications, new alerts",
-    "notificationsUnavailable": "Alerts for when a Cyber Cafe or CSC opens your documents are not live yet.",
     "openProfile": "Open your profile",
     "hero": {
       "title": "Scan करें,\nSecure रखें,\nकभी भी, कहीं भी",
@@ -184,6 +183,31 @@
       "academic": "Education & academic",
       "certificate": "Certificates & reservations",
       "form_asset": "Ready-to-fill form assets"
+    },
+    "sync": {
+      "badge": {
+        "synced": "Backed up",
+        "pending": "Waiting to back up",
+        "failed": "Not backed up",
+        "phone_only": "Only on this phone"
+      },
+      "summary": {
+        "signed_out": "Not backed up yet. Sign in to back up your documents and share them with a cyber cafe you approve.",
+        "locked": "Enter your Vault PIN on this phone to back up your documents and share them with a cyber cafe.",
+        "other_account": "The documents on this phone belong to another account, so they are not backed up or shared.",
+        "backup_off": "Cloud backup is off. Your documents stay on this phone and are not shared.",
+        "syncing": "Backing up your documents… ({count} left)",
+        "failed": "Could not back up: {count}. Check your internet and try again.",
+        "held": "Files from your cyber cafe that could not be opened on this phone: {count}. Ask the cafe to send them again as photos, or as a shorter PDF without a password.",
+        "pending": "Waiting to back up: {count}. They go when you are online.",
+        "synced": "Everything is backed up and ready for cyber cafes you approve."
+      },
+      "action": {
+        "sign_in": "Sign in",
+        "unlock": "Enter PIN",
+        "retry": "Try again",
+        "busy": "Trying…"
+      }
     }
   },
   "scan": {
@@ -435,7 +459,14 @@
       "sharedBody": "Encrypted and backed up, so a cyber cafe you approve can fill your forms with it.",
       "phoneTitle": "Only on this phone",
       "phoneBody": "Stays encrypted here and is never uploaded. Turn on to use it at a cyber cafe.",
-      "switchLabel": "Share with cyber cafes you approve"
+      "switchLabel": "Share with cyber cafes you approve",
+      "unavailableTitle": "Not shared yet",
+      "unavailable": {
+        "signed_out": "Saved encrypted on this phone. Sign in later to back it up and use it at a cyber cafe you approve.",
+        "locked": "Saved encrypted on this phone. Enter your Vault PIN on this phone to back it up and share it with a cyber cafe.",
+        "other_account": "Saved on this phone only. The vault here belongs to another account, so nothing is shared from this phone.",
+        "backup_off": "Saved on this phone only. Cloud backup is off, so it is not shared with any cyber cafe."
+      }
     },
     "reminder": {
       "title": "Set Reminder",
@@ -606,7 +637,25 @@
       "unavailable": "Sharing, saving and printing need the latest version of the app. Please update it and try again."
     },
     "cloud": {
-      "changeFailed": "The cloud backup setting could not be changed. Please try again."
+      "changeFailed": "The cloud backup setting could not be changed. Please try again.",
+      "status": {
+        "shared": "In your cloud vault, ready for cyber cafes you approve.",
+        "sending": "Waiting to back up. It goes when you are online.",
+        "retrying": "Backed up, but not ready for cyber cafes yet. We keep trying.",
+        "unreadable": "Your cyber cafe cannot open this copy. Delete it and save it again.",
+        "tooLarge": "Too large to back up. It stays on this phone only.",
+        "uploadFailed": "Could not back up. Check your internet and tap Try again."
+      },
+      "retry": "Try again",
+      "retryBusy": "Trying…",
+      "unavailable": {
+        "signed_out": "Not backed up. Sign in to back it up and share it with a cyber cafe you approve.",
+        "locked": "Not backed up. Enter your Vault PIN on this phone to back it up and share it.",
+        "other_account": "Not shared. The vault on this phone belongs to another account.",
+        "backup_off": "Not shared. Cloud backup is off, so it stays on this phone."
+      },
+      "signIn": "Sign in",
+      "unlock": "Enter Vault PIN"
     }
   },
   "share": {
@@ -624,24 +673,6 @@
       "title": "Find a nearby\nCommon Service Center",
       "body": "Get help with form filling, document upload and government services.",
       "action": "Find CSC Near You"
-    },
-    "actions": {
-      "find_nearby": {
-        "title": "Find Nearby CSC",
-        "body": "Locate and connect with Common Service Centers"
-      },
-      "share_document": {
-        "title": "Share Document",
-        "body": "Share your documents with CSC operators"
-      },
-      "connections": {
-        "title": "My Connections",
-        "body": "View connected CSCs and access history"
-      },
-      "request_help": {
-        "title": "Request Help",
-        "body": "Get support for form filling and services"
-      }
     },
     "nearby": {
       "title": "Nearby CSC for You",
@@ -784,7 +815,6 @@
     "services": {
       "title": "What can CSC help with?",
       "viewAll": "View All",
-      "viewAllHint": "Shows every service a CSC offers",
       "form_filling": {
         "title": "Form Filling",
         "caption": "Government & Private Forms"
@@ -812,14 +842,21 @@
     },
     "unavailable": {
       "share_document": "Sharing your documents with a Cyber Cafe or CSC is not live yet. Nothing has been shared.",
-      "connections": "Seeing which centres you are connected to, and when they opened your documents, is not live yet.",
-      "request_help": "Asking a centre for help from the app is not live yet. Nothing has been sent.",
-      "services": "The full list of CSC services is not live yet.",
       "location": "Finding centres from your current location is not live yet. Your location has not been used.",
       "directions": "Directions to a centre are not live yet.",
       "notify": "Alerts for when a centre opens are not live yet.",
       "call": "Calling a centre from the app is not live yet. No call has been made.",
       "service": "Details of each service are not live yet."
+    },
+    "access": {
+      "title": "Cyber cafe access",
+      "lead": "Cyber cafes you allow can use your details and documents to fill forms. Stop any of them at any time.",
+      "signedOut": "Sign in to see which cyber cafes can use your details and documents.",
+      "signIn": "Sign in",
+      "none": "No cyber cafe can use your documents right now. When one asks, you will see the request on your screen.",
+      "more": "And {count} more",
+      "manage": "Manage access and history",
+      "manageHint": "Opens trusted centres, recent access and centres that saved your profile"
     }
   },
   "profile": {
@@ -849,13 +886,9 @@
         "title": "Security",
         "subtitle": "PIN & biometric settings"
       },
-      "centres": {
-        "title": "Centre access",
-        "subtitle": "Cyber cafes that can use your details"
-      },
       "notifications": {
         "title": "Notifications",
-        "subtitle": "Manage alerts and reminders"
+        "subtitle": "Your alerts and activity"
       },
       "language": {
         "title": "Language"
@@ -890,8 +923,6 @@
       "photo": "Adding a profile photo is not live yet. No photo has been used.",
       "plan": "Plans are not live yet. Nothing has been charged.",
       "security": "App lock with a PIN or fingerprint is not live yet.",
-      "centres": "Centre access needs your Bharatfill account. It is not available in this build.",
-      "notifications": "Alert settings are not live yet.",
       "appearance": "Dark mode is not live yet. The app stays in light mode for now.",
       "help": "Help and support from the app is not live yet.",
       "logout": "Signing out is not live yet. Your documents stay encrypted on this phone."
@@ -1339,40 +1370,6 @@
     "needs_crop": "This photo is a different shape from what {preset} asks for. Retake it with the Photo shortcut on Home, which frames it for forms.",
     "too_large": "This picture cannot be made small enough for {preset} without losing too much detail. Try a fresh, plain scan."
   },
-  "vaultRequest": {
-    "title": "Allow access to your documents?",
-    "body": "{centre} is asking to see the documents in your cloud vault.",
-    "durationLabel": "For how long",
-    "duration": {
-      "30": "30 minutes",
-      "120": "2 hours"
-    },
-    "copyTitle": "Let this centre keep a copy",
-    "copyBody": "Off: the centre can only look while access is open. On: it can save copies to its own customer file.",
-    "warning": "Only approve if you are at this centre right now and asked them to help you.",
-    "approve": "Approve",
-    "deny": "Deny",
-    "approvedTitle": "Access given",
-    "approvedBody": "{centre} can see your documents for {minutes} minutes. You can stop it any time.",
-    "deniedTitle": "Request denied",
-    "deniedBody": "{centre} cannot see your documents.",
-    "stop": "Stop",
-    "stoppedTitle": "Access stopped",
-    "stoppedBody": "{centre} can no longer see your documents."
-  },
-  "shareCode": {
-    "title": "Share with centre",
-    "subtitle": "Show a code to the operator at the counter. They type it in to see your cloud vault documents for the time you choose.",
-    "show": "Show code",
-    "newCode": "Show a new code",
-    "codeLabel": "Read this code to the operator",
-    "expiresIn": "Works for {time}, one time only",
-    "expired": "That code has expired.",
-    "warning": "Only tell this code to someone at the counter in front of you. Never share it on a phone call or message.",
-    "openNow": "Can see your documents now",
-    "minutesLeft": "{minutes} min left",
-    "signInFirst": "Sign in and open your vault on this phone to share it."
-  },
   "checklist": {
     "title": "Important documents",
     "progress": "{ready} of {total} ready",
@@ -1414,5 +1411,217 @@
       "linkFailed": "The website could not be opened.",
       "notFound": "This form is not in the list."
     }
+  },
+  "opportunities": {
+    "title": "Opportunities for You",
+    "home": {
+      "setUp": "Add a few optional details to see exams and schemes that may suit you.",
+      "browse": "See matching exams and schemes, and which documents you have ready.",
+      "closingOne": "1 matching form closes within a week.",
+      "closingOther": "{count} matching forms close within a week."
+    },
+    "profileMissing": {
+      "title": "Make this list yours",
+      "body": "Add your birth year, education, state or category. All are optional and stay on this phone. Without them, most items need checking.",
+      "action": "Add my details"
+    },
+    "profileSet": {
+      "title": "Matched to your details",
+      "body": "Worked out on this phone. Anything the app cannot tell is listed as a condition to check.",
+      "action": "Change my details"
+    },
+    "dates": {
+      "offlineBuild": "This version of the app cannot get application dates. Check the official notice for each one.",
+      "loading": "Checking for application dates…",
+      "unavailable": "Application dates could not be loaded. Check your internet and try again.",
+      "checked": "Application dates last checked on {date}. Dates can change.",
+      "stale": "These dates were last checked on {date} and may be out of date. Confirm them in the official notice.",
+      "refresh": "Check for new dates",
+      "checking": "Checking…"
+    },
+    "sections": {
+      "followed": {
+        "title": "Other schemes you follow",
+        "note": "Closed, or not matching your details now. Open one to change its alerts."
+      },
+      "closing_soon": {
+        "title": "Closing soon",
+        "body": "The published last date is within a week."
+      },
+      "open": {
+        "title": "Open now",
+        "body": "Dates have been published."
+      },
+      "opening": {
+        "title": "Opening soon",
+        "body": "Keep your documents ready."
+      },
+      "always_open": {
+        "title": "Open all year",
+        "body": "No last date."
+      },
+      "unpublished": {
+        "title": "Dates not published",
+        "body": "These may not be open. Check the official notice."
+      }
+    },
+    "window": {
+      "closesToday": "Last day today ({date})",
+      "closesTomorrow": "1 day left. Last date {date}",
+      "closesInDays": "{days} days left. Last date {date}",
+      "openNoLastDate": "Applications started. Last date not published",
+      "opensTomorrow": "Opens tomorrow ({date})",
+      "opensInDays": "Opens in {days} days ({date})",
+      "alwaysOpen": "Open all year",
+      "unpublished": "Dates not published",
+      "closed": "Applications have closed."
+    },
+    "dateRows": {
+      "opens": "Applications open: {date}",
+      "lastDate": "Last date to apply: {date}",
+      "exam": "Exam date: {date}"
+    },
+    "fit": {
+      "likely": "Likely match",
+      "check": "Check the conditions"
+    },
+    "likelyNote": "Your details meet the usual conditions listed here. The official notice decides who can apply.",
+    "notMatched": "Going by the details you gave, this may not be for you. Check the official notice.",
+    "checks": {
+      "ageBetween": "Age must be {min} to {max} years.",
+      "ageFrom": "Age must be at least {min} years.",
+      "ageUpTo": "Age must be {max} years or less.",
+      "ageBorderline": "You are close to an age limit. Check it with your full date of birth.",
+      "ageRelaxation": "You may be over the usual limit of {max} years. Check whether an age relaxation applies to you.",
+      "education": "Needs at least: {level}.",
+      "state": "Only for residents of: {states}.",
+      "category": "Only for these categories: {categories}.",
+      "gender": {
+        "female": "Only for women.",
+        "male": "Only for men.",
+        "transgender": "Only for transgender persons."
+      },
+      "income": "Family income must be {amount} a year or less.",
+      "trait": "Only if this applies to you: {trait}."
+    },
+    "categories": {
+      "general": "General",
+      "obc": "OBC",
+      "sc": "SC",
+      "st": "ST",
+      "ews": "EWS"
+    },
+    "readiness": "{ready} of {total} documents ready",
+    "alertsOn": "Alerts on",
+    "empty": "Nothing matches your details right now. You can change your details or check again later.",
+    "disclaimer": "This is a guide, not a decision on who can apply. Rules and dates change, so always confirm them in the official notice. The app never applies or pays for you.",
+    "officialNotice": "Read the official notice",
+    "centreHelp": "Get help at a Cyber Cafe / CSC",
+    "notFound": "This scheme is not in the list.",
+    "alerts": {
+      "title": "Alerts",
+      "opening": "Tell me when applications open",
+      "deadline": "Remind me before the last date",
+      "note": "Reminders are set on this phone at about 9 am. Open the app now and then so it can pick up changed dates.",
+      "noDates": "No dates are published yet. Open the app now and then: reminders are set once it finds the dates.",
+      "saveFailed": "Your alert choice could not be saved. Please try again.",
+      "deniedTitle": "Phone notifications are off",
+      "deniedBody": "Your choice is saved and alerts will appear in the app. To also get them as phone notifications, allow notifications in Settings.",
+      "fullTitle": "Alert limit reached",
+      "fullBody": "You can have alerts for {max} schemes at a time. Turn off one to add another."
+    },
+    "setup": {
+      "title": "My details",
+      "privacy": "All of these are optional. They are used only to match schemes on this phone, kept encrypted here, and never uploaded or shared with any centre. Logging out erases them.",
+      "birthYear": "Birth year",
+      "birthYearPlaceholder": "For example 2002",
+      "birthYearInvalid": "Enter a year from {min} to {max}, or leave it empty.",
+      "educationLevel": "Highest education",
+      "state": "State of residence",
+      "category": "Category",
+      "categoryNote": "Used only for reservation-based conditions and age relaxation. You can skip it.",
+      "preferNot": "Prefer not to say",
+      "notSet": "Not set",
+      "save": "Save details",
+      "delete": "Erase my details",
+      "saveFailed": "Your details could not be saved. Please try again."
+    },
+    "notification": {
+      "channel": "Application date alerts",
+      "opens": {
+        "title": "A form you follow opens",
+        "body": "Applications are due to open on {date}. Open Bharatfill to see which one."
+      },
+      "closes_in_7": {
+        "title": "A form you follow closes in 7 days",
+        "body": "The last date is {date}. Open Bharatfill to see which one."
+      },
+      "closes_in_2": {
+        "title": "A form you follow closes in 2 days",
+        "body": "The last date is {date}. Open Bharatfill to see which one."
+      },
+      "closes_today": {
+        "title": "A form you follow closes today",
+        "body": "The last date is {date}. Open Bharatfill to see which one."
+      }
+    }
+  },
+  "inbox": {
+    "title": "Notifications & activity",
+    "new": "New",
+    "sections": {
+      "access": "Centre access",
+      "documents": "Documents",
+      "schemes": "Scheme alerts"
+    },
+    "items": {
+      "access_request": {
+        "title": "A centre is asking for access",
+        "body": "{centre} asked to use your saved details."
+      },
+      "access_live": {
+        "title": "A centre has access",
+        "body": "{centre} can use your saved details. Tap to review or stop it."
+      },
+      "access_ended": {
+        "title": "Centre access ended",
+        "body": "{centre} can no longer use your saved details."
+      },
+      "document_expiring": {
+        "title": "Document expiring soon",
+        "body": "{document} expires on {date}."
+      },
+      "document_expired": {
+        "title": "Document expired",
+        "body": "{document} expired on {date}."
+      },
+      "centre_upload": {
+        "title": "A centre added a document",
+        "body": "{centre} added {document} to your vault."
+      },
+      "scheme_opened": {
+        "title": "Applications opened",
+        "body": "{scheme}: opening date {date}."
+      },
+      "scheme_closing": {
+        "title": "Last date is near",
+        "body": "{scheme}: the last date is {date}."
+      },
+      "scheme_closes_today": {
+        "title": "Last day today",
+        "body": "{scheme} closes today, {date}."
+      },
+      "scheme_closed": {
+        "title": "Applications closed",
+        "body": "{scheme}: the last date was {date}."
+      }
+    },
+    "unnamedDocument": "A document in your vault",
+    "emptyTitle": "Nothing yet",
+    "emptyBody": "Centre access, expiring documents, files a centre adds and your scheme alerts will show here.",
+    "vaultFailed": "Your vault could not be read, so document alerts are missing.",
+    "accessFailed": "Centre access activity could not be loaded. It is missing from this list.",
+    "signInForAccess": "Sign in to see centre access activity.",
+    "footnote": "Centre access is listed for the last 30 days and is updated while the app is open."
   }
 }

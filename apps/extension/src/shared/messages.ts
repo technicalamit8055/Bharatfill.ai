@@ -180,27 +180,6 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('REVOKE_ROAMING_SESSION'), customerId: z.string().uuid() }),
 
-  /**
-   * The citizen's own BharatDoc vault (docs/VAULT_BRIDGE_DESIGN.md §4). Side panel only — the
-   * worker refuses these from a tab. Same words whatever the number: the answers never say
-   * whether this person uses the app until they approve or read out a code.
-   */
-  z.object({ type: z.literal('VAULT_REQUEST'), mobile: z.string().regex(/^\d{10}$/) }),
-  z.object({ type: z.literal('VAULT_REQUEST_STATUS'), requestId: z.string().uuid() }),
-  z.object({
-    type: z.literal('VAULT_UNLOCK'),
-    mobile: z.string().regex(/^\d{10}$/),
-    code: z.string().regex(/^\d{6}$/),
-  }),
-  z.object({ type: z.literal('VAULT_LIST_DOCUMENTS'), grantId: z.string().uuid() }),
-  /** Bytes come back as base64 for an in-memory preview; nothing is written anywhere. */
-  z.object({
-    type: z.literal('VAULT_VIEW_DOCUMENT'),
-    grantId: z.string().uuid(),
-    documentId: z.string().uuid(),
-  }),
-  z.object({ type: z.literal('VAULT_END_GRANT'), grantId: z.string().uuid() }),
-
   /** side panel → background → content */
   z.object({ type: z.literal('DETECT_FIELDS') }),
   /** content → background */
@@ -343,29 +322,6 @@ export type PortalLoginStatus = {
   credential: { loginIdHint: string; hasPassword: boolean } | null;
 };
 
-/** Vault messages are for extension pages (side panel, popup) only, never a content script. */
-export const VAULT_MESSAGE_TYPES: ReadonlySet<string> = new Set([
-  'VAULT_REQUEST',
-  'VAULT_REQUEST_STATUS',
-  'VAULT_UNLOCK',
-  'VAULT_LIST_DOCUMENTS',
-  'VAULT_VIEW_DOCUMENT',
-  'VAULT_END_GRANT',
-]);
-
-export type VaultGrantView = { id: string; minutesLeft: number; live: boolean };
-export type VaultDocumentView = {
-  id: string;
-  documentType: string;
-  title: string;
-  mimeType: string;
-  pageCount: number;
-};
-export type VaultRequestStatus =
-  | { status: 'pending'; expiresAt: string }
-  | { status: 'approved'; grant: VaultGrantView }
-  | { status: 'denied' | 'expired' };
-
 export type Message = z.infer<typeof messageSchema>;
 export type MessageType = Message['type'];
 
@@ -382,8 +338,6 @@ export function parseMessage(raw: unknown, sender?: chrome.runtime.MessageSender
   if (sender && sender.id !== chrome.runtime.id) return null;
   const parsed = messageSchema.safeParse(raw);
   if (!parsed.success) return null;
-  // A content script runs in a tab; the vault is opened from the side panel alone.
-  if (VAULT_MESSAGE_TYPES.has(parsed.data.type) && sender?.tab) return null;
   return parsed.data;
 }
 

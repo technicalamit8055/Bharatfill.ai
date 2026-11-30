@@ -13,28 +13,34 @@ import {
 } from '@assistigo/core';
 import type { z } from 'zod';
 import { logger } from '../api/logger';
+import {
+  followVaultUpdate,
+  reconcileCitizen,
+  removeCopies,
+  shareVaultDocument,
+  type VaultRow,
+} from '../document-sync';
+import { accountForCitizen } from '../document-sync/account';
+import { PERMANENT_STEPS, type SyncStep } from '../document-sync/errors';
 import { isMissingColumnError } from '../supabase/missing-column';
 import type { CitizenVaultDocumentRow } from '../supabase/database.types';
 import { VAULT_BUCKET } from './account';
-import {
-  ensureAppCustomer,
-  mirrorFailure,
-  mirrorPendingDocuments,
-  mirrorVaultDocument,
-  removeMirror,
-  updateMirror,
-} from './app-customer';
+import { ensureAppCustomer } from './app-customer';
 import type { CitizenContext } from './context';
 
 /**
- * Document sync for the citizen app (docs/VAULT_BRIDGE_DESIGN.md §3.2; migration 0038).
+ * Document sync for the citizen app (docs/VAULT_BRIDGE_DESIGN.md §3.2, §19; migrations 0038, 0054).
  *
  *   intent   → a `pending` row and a signed upload URL for `citizen/<citizen>/<document>`.
- *              The server never sees plaintext: the phone encrypts with its document key
- *              (format v1, AAD naming this row) and PUTs the ciphertext straight to Storage.
+ *              The server never sees plaintext on upload: the phone encrypts with its document
+ *              key (format v1, AAD naming this row) and PUTs the ciphertext straight to Storage.
  *   confirm  → the server reads the object back, checks its length and SHA-256 against what the
- *              phone says it sent, and marks the row `ready`. A mismatch removes both.
- *   update   → type and title. delete → the row is hidden at once and the bytes removed.
+ *              phone says it sent, and marks the row `ready`. A mismatch removes both. Then the
+ *              customer-side copies are made (lib/document-sync) and the outcome returned.
+ *   list     → retries anything unshared or failed, both directions, then lists, with each
+ *              document's share state and the ids of documents a centre took back.
+ *   update   → type, title and folder; every copy follows.
+ *   delete   → every copy goes, then the row is hidden and the bytes removed.
  *
  * Every call names the phone (`x-bharatfill-device`). Only a phone that received the document key
  * knows its device id, so these calls — unlike a bare OTP sign-in — refresh `last_active_at`
@@ -56,12 +62,37 @@ export type VaultDocumentView = {
   updatedAt: string;
   /** The centre that added it for the citizen (0047), so the phone can pull it in; else null. */
   addedByCentre: string | null;
+  /**
+   * Whether the customer-side copies were made (0054): `shared`, `pending` (not yet — retried on
+   * the next sync), or `failed`, with `shareProblem` saying whether another try can help.
+   */
+  shareState: 'pending' | 'shared' | 'failed';
+  /** `unreadable`: the server cannot open the file, so re-saving it is the fix. */
+  shareProblem: 'unreadable' | 'retrying' | null;
 };
 
-const COLUMNS =
+export type VaultListing = {
+  documents: VaultDocumentView[];
+  /**
+   * Documents a centre added and has since taken back (0054), in the last 30 days, so the phone
+   * drops the copies it pulled. Ids only.
+   */
+  withdrawn: string[];
+};
+
+const COLUMNS_BEFORE_0054 =
   'id, citizen_id, document_type, category, title, storage_path, mime_type, size_bytes, page_count, sha256, status, created_at, updated_at, deleted_at, mirror_document_id';
+const COLUMNS = `${COLUMNS_BEFORE_0054}, origin_document_id, origin_derivative_id, added_by_organization_id, share_state, share_error, share_attempts`;
+
+/** How long the phone is told about a document a centre took back. */
+const WITHDRAWN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function shareProblem(row: CitizenVaultDocumentRow): VaultDocumentView['shareProblem'] {
+  if (row.share_state !== 'failed') return null;
+  return PERMANENT_STEPS.has((row.share_error ?? 'unknown') as SyncStep) ? 'unreadable' : 'retrying';
+}
 
 function toView(row: CitizenVaultDocumentRow): VaultDocumentView {
   return {
@@ -76,6 +107,9 @@ function toView(row: CitizenVaultDocumentRow): VaultDocumentView {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     addedByCentre: row.added_by_centre_name ?? null,
+    // A database before 0054 records nothing: a ready row counts as shared, as it did then.
+    shareState: row.share_state ?? (row.status === 'ready' ? 'shared' : 'pending'),
+    shareProblem: shareProblem(row),
   };
 }
 
@@ -112,21 +146,39 @@ async function loadOwnDocument(
   context: CitizenContext,
   documentId: string,
 ): Promise<CitizenVaultDocumentRow> {
-  const { data, error } = await context.admin
-    .from('citizen_vault_documents')
-    .select(COLUMNS)
-    .eq('id', documentId)
-    .eq('citizen_id', context.citizenId)
-    .is('deleted_at', null)
-    .maybeSingle();
+  const query = (columns: string) =>
+    context.admin
+      .from('citizen_vault_documents')
+      .select(columns)
+      .eq('id', documentId)
+      .eq('citizen_id', context.citizenId)
+      .is('deleted_at', null)
+      .maybeSingle();
+  let { data, error } = await query(COLUMNS);
+  if (isMissingColumnError(error)) ({ data, error } = await query(COLUMNS_BEFORE_0054));
   if (error) throw error;
   if (!data) throw notFound('errors.vault.document_missing');
-  return data as CitizenVaultDocumentRow;
+  return data as unknown as CitizenVaultDocumentRow;
 }
 
-export async function listVaultDocuments(context: CitizenContext): Promise<VaultDocumentView[]> {
-  // The phone lists on every launch: a good moment to catch up on customer-side copies (0041).
-  await mirrorQuietly(context);
+/** The citizen's customer row, made if an account from before 0041 has none. Never throws. */
+async function ensureCustomerQuietly(context: CitizenContext): Promise<void> {
+  try {
+    await ensureAppCustomer(context.admin, context);
+  } catch (thrown) {
+    const code = (thrown as { code?: unknown } | null)?.code;
+    logger.warn('citizen.app_customer_ensure_failed', {
+      citizenId: context.citizenId,
+      code: typeof code === 'string' ? code.slice(0, 40) : null,
+    });
+  }
+}
+
+export async function listVaultDocuments(context: CitizenContext): Promise<VaultListing> {
+  // The phone lists on every sync: the moment to share what is still unshared and to retry what
+  // failed, in both directions (0054). Bounded; never throws.
+  await ensureCustomerQuietly(context);
+  await reconcileCitizen(context.admin, context.citizenId);
 
   const query = (columns: string) =>
     context.admin
@@ -137,10 +189,29 @@ export async function listVaultDocuments(context: CitizenContext): Promise<Vault
       .order('created_at', { ascending: false })
       .limit(500);
   let { data, error } = await query(`${COLUMNS}, added_by_centre_name`);
-  // A database that has not run 0047: nothing was added by a centre yet.
-  if (isMissingColumnError(error)) ({ data, error } = await query(COLUMNS));
+  // A database behind 0054 (or 0047): the columns it has.
+  if (isMissingColumnError(error)) {
+    ({ data, error } = await query(`${COLUMNS_BEFORE_0054}, added_by_centre_name`));
+  }
+  if (isMissingColumnError(error)) ({ data, error } = await query(COLUMNS_BEFORE_0054));
   if (error) throw error;
-  return ((data ?? []) as unknown as CitizenVaultDocumentRow[]).map(toView);
+  const documents = ((data ?? []) as unknown as CitizenVaultDocumentRow[]).map(toView);
+  return { documents, withdrawn: await withdrawnIds(context) };
+}
+
+async function withdrawnIds(context: CitizenContext): Promise<string[]> {
+  const since = new Date(Date.now() - WITHDRAWN_WINDOW_MS).toISOString();
+  const { data, error } = await context.admin
+    .from('citizen_vault_documents')
+    .select('id')
+    .eq('citizen_id', context.citizenId)
+    .gte('withdrawn_at', since)
+    .limit(500);
+  if (error) {
+    if (isMissingColumnError(error)) return [];
+    throw error;
+  }
+  return ((data ?? []) as { id: string }[]).map((row) => row.id);
 }
 
 /** How long the phone's download link for its own encrypted file lives. */
@@ -202,7 +273,7 @@ export async function createUploadIntent(
       page_count: input.pageCount,
       status: 'pending',
     })
-    .select(COLUMNS)
+    .select(COLUMNS_BEFORE_0054)
     .single();
   if (error) throw error;
 
@@ -214,7 +285,10 @@ export async function createUploadIntent(
     throw signError ?? new Error('signed upload url missing');
   }
 
-  return { document: toView(row as CitizenVaultDocumentRow), uploadUrl: signed.signedUrl };
+  return {
+    document: toView(row as unknown as CitizenVaultDocumentRow),
+    uploadUrl: signed.signedUrl,
+  };
 }
 
 export async function confirmUpload(
@@ -223,7 +297,8 @@ export async function confirmUpload(
   sha256: string,
 ): Promise<VaultDocumentView> {
   const row = await loadOwnDocument(context, documentId);
-  if (row.status === 'ready') return toView(row);
+  // Confirmed before (the phone retried after losing the answer): share again if it is not yet.
+  if (row.status === 'ready') return toView(await shareNow(context, row));
 
   const storage = context.admin.storage.from(VAULT_BUCKET);
   const { data: blob, error } = await storage.download(row.storage_path);
@@ -246,39 +321,30 @@ export async function confirmUpload(
     throw conflict('errors.vault.upload_mismatch');
   }
 
-  const { data: updated, error: updateError } = await context.admin
+  const { error: updateError } = await context.admin
     .from('citizen_vault_documents')
     .update({ status: 'ready', sha256 })
-    .eq('id', row.id)
-    .select(COLUMNS)
-    .single();
+    .eq('id', row.id);
   if (updateError) throw updateError;
-  const ready = updated as CitizenVaultDocumentRow;
 
-  // Now the operator side: the same file as a customer document, read like any upload (0041).
-  // Never fails the phone's sync — `listVaultDocuments` retries anything left behind.
-  try {
-    const customerId = await ensureAppCustomer(context.admin, context);
-    if (customerId) await mirrorVaultDocument(context.admin, context.citizenId, customerId, ready);
-  } catch (thrown) {
-    logger.warn('citizen.mirror_failed', {
-      citizenId: context.citizenId,
-      documentId: ready.id,
-      ...mirrorFailure(thrown),
-    });
-  }
-  return toView(ready);
+  return toView(await shareNow(context, { ...row, status: 'ready', sha256 }));
 }
 
-async function mirrorQuietly(context: CitizenContext): Promise<void> {
-  try {
-    await mirrorPendingDocuments(context.admin, context);
-  } catch (thrown) {
-    logger.warn('citizen.mirror_catch_up_failed', {
-      citizenId: context.citizenId,
-      ...mirrorFailure(thrown),
-    });
-  }
+/**
+ * The customer-side copies of a ready document (0041, 0053, 0054): the app copy and one per
+ * sharing centre. The outcome is recorded on the row and handed back, so the phone can show it;
+ * a failure is retried on the next listing. Never fails the phone's call.
+ */
+async function shareNow(
+  context: CitizenContext,
+  row: CitizenVaultDocumentRow,
+): Promise<CitizenVaultDocumentRow> {
+  if (row.share_state === 'shared') return row;
+  await ensureCustomerQuietly(context);
+  const account = await accountForCitizen(context.admin, context.citizenId).catch(() => null);
+  if (!account) return row;
+  const outcome = await shareVaultDocument(context.admin, account, row as unknown as VaultRow);
+  return { ...row, share_state: outcome.state, share_error: outcome.error };
 }
 
 export async function updateVaultDocument(
@@ -302,36 +368,37 @@ export async function updateVaultDocument(
     .update(update)
     .eq('id', documentId)
     .eq('citizen_id', context.citizenId)
-    .select(COLUMNS)
+    .select(COLUMNS_BEFORE_0054)
     .single();
   if (error) throw error;
-  if (current.mirror_document_id) {
-    await updateMirror(context.admin, current.mirror_document_id, {
-      ...(patch.title === undefined ? {} : { title: patch.title }),
-      ...(patch.documentType === undefined ? {} : { documentType: patch.documentType }),
-      ...(category === undefined ? {} : { category }),
-      mimeType: current.mime_type,
-    });
-  }
-  return toView(data as CitizenVaultDocumentRow);
+
+  // Every copy follows. A failure fails this call, so the phone sends the change again.
+  await followVaultUpdate(context.admin, current as unknown as VaultRow, {
+    ...(patch.title === undefined ? {} : { title: patch.title }),
+    ...(patch.documentType === undefined ? {} : { documentType: patch.documentType }),
+    ...(category === undefined ? {} : { category }),
+  });
+  return toView({ ...current, ...(data as unknown as CitizenVaultDocumentRow) });
 }
 
 /**
- * Hidden from every reader at once; bytes removed now (the sweep retries a failed removal). The
- * customer-side copy (0041) is removed with it.
+ * Every copy goes first (app copy, centre copies; a centre's own original stays with the centre,
+ * marked removed), then the row is hidden from every reader and its bytes removed (the sweep
+ * retries a failed removal). In that order, so a failure part-way leaves the row in place and
+ * the phone's retried delete finishes the job, rather than answering 404 with copies left over.
  */
 export async function deleteVaultDocument(
   context: CitizenContext,
   documentId: string,
 ): Promise<void> {
   const row = await loadOwnDocument(context, documentId);
+  await removeCopies(context.admin, row as unknown as VaultRow);
+
   const { error } = await context.admin
     .from('citizen_vault_documents')
     .update({ deleted_at: new Date().toISOString() })
     .eq('id', row.id);
   if (error) throw error;
-
-  if (row.mirror_document_id) await removeMirror(context.admin, row.mirror_document_id);
 
   const { error: removeError } = await context.admin.storage
     .from(VAULT_BUCKET)

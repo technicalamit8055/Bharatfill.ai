@@ -6,6 +6,8 @@ import { writeAuditLog } from '@/lib/api/audit';
 import { logger } from '@/lib/api/logger';
 import { removeObject } from '@/lib/documents/storage';
 import type { DocumentExtractionRow, DocumentRow } from '@/lib/supabase/database.types';
+import { withdrawCentreFile } from '@/lib/document-sync';
+import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 const idSchema = z.string().uuid();
 
@@ -92,6 +94,14 @@ export const DELETE = handler(
     if (!data) throw notFound('errors.not_found');
 
     const row = data as Pick<DocumentRow, 'id' | 'storage_bucket' | 'storage_path'>;
+
+    // A file this centre put into the customer's BharatDoc app is taken back from there too;
+    // a copy of the citizen's own document is only this centre's to delete (lib/document-sync).
+    await withdrawCentreFile(createSupabaseAdminClient(), {
+      file: { kind: 'document', id },
+      organizationId: context.organization.id,
+      operatorId: context.userId,
+    });
 
     // Remove the bytes first. If this fails the row stays live and the operator can retry —
     // the opposite order would leave an unreferenced object nobody can find to delete.

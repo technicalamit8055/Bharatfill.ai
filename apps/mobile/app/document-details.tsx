@@ -63,12 +63,16 @@ import {
   deleteDocument,
   documentSizeBytes,
   getDocument,
+  onVaultUpdated,
   readPageDataUri,
   setPhoneOnly,
   setStarred,
   updateDetails,
 } from '../lib/vault/vault-storage';
 import { cloudConfig } from '../lib/cloud/config';
+import { checkCloudReadiness, retryVaultSync } from '../lib/cloud/sync';
+import { type CloudSyncStatus, cloudSyncStatus } from '../lib/cloud/sync-plan';
+import { useSyncState } from '../lib/cloud/sync-state';
 
 const documentIdSchema = z.union([
   z.string().uuid(),
@@ -90,6 +94,7 @@ type Shown = {
   /** The document can be exported to a portal preset (a single photo or signature). */
   readonly forPortal: boolean;
   readonly addedByCentre?: string | null;
+  readonly cloudStatus?: CloudSyncStatus | null;
 };
 
 type Load =
@@ -126,6 +131,7 @@ export default function DocumentDetailsRoute() {
   const [busy, setBusy] = useState<ExportAction | null>(null);
   /** The vault entry behind the screen, for exports. Null for sample documents. */
   const record = useRef<VaultDocument | null>(null);
+  const sync = useSyncState();
 
   useEffect(() => {
     if (!documentId || (isDemo && !__DEV__)) {
@@ -184,6 +190,7 @@ export default function DocumentDetailsRoute() {
           forPortal:
             portalPresetsFor(document.documentType ?? null, document.pages.length).length > 0,
           addedByCentre: document.addedByCentre ?? null,
+          cloudStatus: cloudConfig() ? cloudSyncStatus(document) : null,
         };
         const pages: DocumentPage[] = document.pages.map(() => ({ kind: 'loading' }));
         setLoad({ status: 'ready', shown, pages: [...pages] });
@@ -219,9 +226,50 @@ export default function DocumentDetailsRoute() {
   // Any decrypted export copy left by an interrupted share goes when the screen closes.
   useEffect(() => clearExports, []);
 
+  // The backup status follows sync while the screen is open: an upload finishing, a cyber cafe
+  // copy becoming ready. Only the status is read again; the pages are not decrypted twice.
+  useEffect(() => {
+    if (!documentId || isDemo || !cloudConfig()) return;
+    checkCloudReadiness().catch(() => undefined);
+    let active = true;
+    const unsubscribe = onVaultUpdated(() => {
+      void getDocument(documentId).then(
+        (latest) => {
+          if (!active || !latest) return;
+          record.current = latest;
+          setLoad((current) =>
+            current.status === 'ready'
+              ? {
+                  ...current,
+                  shown: {
+                    ...current.shown,
+                    phoneOnly: latest.phoneOnly === true,
+                    cloudStatus: cloudSyncStatus(latest),
+                  },
+                }
+              : current,
+          );
+        },
+        () => undefined,
+      );
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [documentId, isDemo]);
+
   const state = useMemo<DocumentDetailsState>(() => {
     if (load.status !== 'ready') return { status: load.status };
     const { shown, pages } = load;
+    // The backup switch and status only while sharing can really work from this phone;
+    // otherwise the screen says what is missing.
+    const cloudShown = shown.phoneOnly !== null && !sync.checking;
+    const ready = cloudShown && sync.readiness === 'ready';
+    const blocked =
+      cloudShown && sync.readiness !== 'ready' && sync.readiness !== 'unavailable'
+        ? sync.readiness
+        : null;
     return {
       status: 'ready',
       document: {
@@ -236,13 +284,15 @@ export default function DocumentDetailsRoute() {
         sizeBytes: shown.sizeBytes,
         imageFormat: imageExportName(shown.pageCount, shown.mimeType),
         starred: shown.starred,
-        phoneOnly: shown.phoneOnly,
+        phoneOnly: ready ? shown.phoneOnly : null,
         forPortal: shown.forPortal,
         addedByCentre: shown.addedByCentre ?? null,
+        cloudStatus: ready ? (shown.cloudStatus ?? null) : null,
+        sharingBlocked: blocked,
         pages,
       },
     };
-  }, [load]);
+  }, [load, sync.checking, sync.readiness]);
 
   const shown = load.status === 'ready' ? load.shown : null;
 
@@ -280,14 +330,33 @@ export default function DocumentDetailsRoute() {
   const togglePhoneOnly = useCallback(async () => {
     if (!shown || shown.phoneOnly === null || !documentId || isDemo) return;
     const phoneOnly = !shown.phoneOnly;
-    setShown((current) => ({ ...current, phoneOnly }));
+    const before = shown.cloudStatus ?? null;
+    setShown((current) => ({ ...current, phoneOnly, cloudStatus: phoneOnly ? null : 'sending' }));
     try {
       await setPhoneOnly(documentId, phoneOnly);
     } catch {
-      setShown((current) => ({ ...current, phoneOnly: !phoneOnly }));
+      setShown((current) => ({ ...current, phoneOnly: !phoneOnly, cloudStatus: before }));
       showError('documentDetails.cloud.changeFailed');
     }
   }, [documentId, isDemo, setShown, showError, shown]);
+
+  const [retryingSync, setRetryingSync] = useState(false);
+  const retrySync = useCallback(async () => {
+    if (!documentId || isDemo || retryingSync) return;
+    setRetryingSync(true);
+    try {
+      await retryVaultSync((source) => t(`vault.untitled.${source}`));
+      const latest = await getDocument(documentId);
+      if (latest) {
+        record.current = latest;
+        setShown((current) => ({ ...current, cloudStatus: cloudSyncStatus(latest) }));
+      }
+    } catch {
+      // The status line still says what is wrong; the next sync tries again on its own.
+    } finally {
+      setRetryingSync(false);
+    }
+  }, [documentId, isDemo, retryingSync, setShown, t]);
 
   const change = useCallback(
     async (details: DetailsChange) => {
@@ -497,6 +566,11 @@ export default function DocumentDetailsRoute() {
         onBack={back}
         onToggleStar={() => void toggleStar()}
         onTogglePhoneOnly={() => void togglePhoneOnly()}
+        onRetrySync={() => void retrySync()}
+        onFixSharing={(action) =>
+          router.push(action === 'sign_in' ? '/(auth)/mobile-number' : '/(auth)/restore')
+        }
+        retryingSync={retryingSync}
         onExport={(action, kind) => void runExport(action, kind)}
         onExportForPortal={exportForPortal}
         onRename={(title) => void change({ title })}

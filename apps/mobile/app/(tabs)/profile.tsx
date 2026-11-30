@@ -9,8 +9,8 @@
  *
  * Development builds without a cloud configured show the mockup's sample account
  * (`components/profile/demo.ts`) so the layout can be reviewed; nothing in it is live. Security
- * opens App lock (`app/security.tsx`) in every build. Rows that are still not built (alerts,
- * dark mode, help) say so plainly and change nothing.
+ * opens App lock (`app/security.tsx`) and Notifications opens the inbox in every build. Rows
+ * that are still not built (dark mode, help) say so plainly and change nothing.
  */
 
 import { Info } from 'lucide-react-native';
@@ -113,11 +113,8 @@ export default function ProfileRoute() {
         router.push('/security');
         return;
       }
-      // Centre access lives on the server: it needs a cloud build and a signed-in account.
-      if (item === 'centres') {
-        if (SHOW_DEMO || !cloudConfig()) comingSoon('centres');
-        else if (state.status === 'signed_out') router.push('/(auth)/mobile-number');
-        else router.push('/centre-access');
+      if (item === 'notifications') {
+        router.push('/notifications');
         return;
       }
       if (item !== 'about') {

@@ -377,6 +377,32 @@ them the app is offline-only and nothing leaves the phone.
   Document Details → More → Export for a form.
 * **Not built:** access-alert push notifications, access modes A / B / C.
 
+### Opportunities and the inbox (added 2026-11-30, master spec §7.5)
+
+* **Answers** (`lib/opportunities/`, `app/opportunity-profile.tsx`): birth year, education, state
+  and category, all optional. Sealed with the vault key in `opportunities.enc` with the alert
+  switches and the inbox's seen ids; never uploaded, requested or logged; erased by Log out and
+  Delete account.
+* **Matching** (`packages/core/src/schemes/citizen.ts`): runs on the phone. A scheme is left out
+  only when a given answer rules it out; anything unanswered (and gender, income, disability and
+  occupation, which are never asked) is a condition to check. A birth year leaves age uncertain
+  by a year, and the result says so near a limit.
+* **Dates**: the built-in schemes carry none. Real windows are the published platform rows of
+  `schemes_catalog` (Super Admin → Schemes / Deadlines), served by the public
+  `GET /api/citizen/schemes` and cached on the phone. A scheme without dates reads "Dates not
+  published", never "open". A copy over 7 days old, or a failed refresh, is flagged. Offline
+  builds show no dates. A row whose links are not `https:` is left out of the feed.
+* **Alerts**: per scheme, "applications open" and "before the last date" (7 days, 2 days, the
+  last day), at 9 am local time, at most 15 schemes. Local notifications only, so a changed or
+  newly published date is picked up when the app is next opened.
+* **Inbox** (`lib/inbox/`, `app/notifications.tsx`, Home's bell): worked out from the vault,
+  the follows, the catalogue and the live centre-access list (30 days; sessions and requests, not
+  each file a centre opens — the server has no such feed for the app). Only seen ids are stored.
+* **Not built:** push notifications for access events, opening a screen straight from a tapped
+  notification.
+* **On a device, still to check:** the new screens in English and Hindi, reminder delivery and
+  lock-screen text, reboot, and cancellation on Log out.
+
 ### Other features in the spec, not built
 Passport-photo background replacement; dewarping of curled pages; finger
 removal in the in-app camera (Google's scanner does its own); on-device OCR field extraction.

@@ -12,7 +12,8 @@ import { createUploadIntent, listVaultDocuments, touchDevice } from '@/lib/citiz
 export const GET = handler('api.citizen.documents.list', async (request) => {
   const context = await resolveCitizen(request);
   await touchDevice(context, request);
-  return ok({ documents: await listVaultDocuments(context) });
+  // `{ documents, withdrawn }`. Older app builds read `documents` and ignore the rest.
+  return ok(await listVaultDocuments(context));
 });
 
 /** POST — start an upload: a pending row and a short-lived signed upload URL. */

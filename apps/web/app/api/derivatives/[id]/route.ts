@@ -6,6 +6,8 @@ import { writeAuditLog } from '@/lib/api/audit';
 import { logger } from '@/lib/api/logger';
 import { removeDerivativeObject } from '@/lib/derivatives/storage';
 import type { DocumentDerivativeRow } from '@/lib/supabase/database.types';
+import { withdrawCentreFile } from '@/lib/document-sync';
+import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 const idSchema = z.string().uuid();
 
@@ -39,6 +41,14 @@ export const DELETE = handler(
     if (!data) throw notFound('errors.not_found');
 
     const row = data as Pick<DocumentDerivativeRow, 'id' | 'storage_path' | 'mime_type'>;
+
+    // A file this centre put into the customer's BharatDoc app is taken back from there too
+    // (lib/document-sync). Never blocks the delete.
+    await withdrawCentreFile(createSupabaseAdminClient(), {
+      file: { kind: 'derivative', id },
+      organizationId: context.organization.id,
+      operatorId: context.userId,
+    });
 
     // Bytes first: if this fails the row stays and the operator can retry. The other order
     // would leave an object nobody can find in order to delete it.

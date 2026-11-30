@@ -281,6 +281,15 @@ export const roamingAccessRequestSchema = z.object({
 });
 export type RoamingAccessRequestInput = z.infer<typeof roamingAccessRequestSchema>;
 
+/**
+ * Joining a BharatDoc app account to this centre's customers (migration 0053): one of the
+ * centre's own customers on the citizen's verified number, or `null` to add them as a new one.
+ */
+export const appProfileAttachSchema = z.object({
+  existingCustomerId: z.string().uuid().nullable(),
+});
+export type AppProfileAttachInput = z.infer<typeof appProfileAttachSchema>;
+
 /** Where the request went: wait for the tap in the app, or type back the WhatsApp code. */
 export type RoamingAccessRequestResult =
   | { method: 'app'; requestId: string; expiresAt: string }

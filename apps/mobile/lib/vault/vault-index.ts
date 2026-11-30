@@ -39,6 +39,18 @@ export const MAX_TAG_LENGTH = 24;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Why a file a cyber cafe sent is not in the vault yet: this phone cannot turn PDFs into pages
+ * (`pdf_unsupported`), the PDF is password-locked, damaged, or longer than the phone can open.
+ */
+export const CLOUD_HELD_REASONS = [
+  'pdf_unsupported',
+  'pdf_locked',
+  'pdf_unreadable',
+  'pdf_too_long',
+] as const;
+export type CloudHeldReason = (typeof CLOUD_HELD_REASONS)[number];
+
 const vaultDocumentSchema = z.object({
   id: z.string().uuid(),
   createdAt: z.string().datetime(),
@@ -83,6 +95,15 @@ const vaultDocumentSchema = z.object({
       category: z.enum(DOCUMENT_FOLDERS).optional(),
     })
     .optional(),
+  /**
+   * Whether the server has made the copies a cyber cafe sees (0054), as the last sync saw it:
+   * `shared`, `pending`, or `failed`. `cloudProblem` says whether a retry can help. Kept only
+   * for documents marked ready for cyber cafes; shown on Document Details.
+   */
+  cloudShare: z.enum(['pending', 'shared', 'failed']).optional(),
+  cloudProblem: z.enum(['unreadable', 'retrying']).optional(),
+  /** Why the last upload did not go through, so Details can say so instead of staying quiet. */
+  uploadIssue: z.enum(['too_large', 'failed']).optional(),
 });
 
 const vaultIndexSchema = z.object({
@@ -100,6 +121,15 @@ const vaultIndexSchema = z.object({
    * the cloud (account deleted) or emptied.
    */
   cloudAccountId: z.string().uuid().optional(),
+  /**
+   * Files a cyber cafe sent (0047) that this phone could not open, by cloud id, and why. Kept so
+   * they are not downloaded again on every sync, and so the Vault can say they are waiting
+   * instead of leaving them out silently. Ids only: no title or contents.
+   */
+  cloudHeld: z
+    .array(z.object({ id: z.string().uuid(), reason: z.enum(CLOUD_HELD_REASONS) }))
+    .max(500)
+    .optional(),
 });
 
 export type VaultDocument = z.infer<typeof vaultDocumentSchema>;
@@ -237,7 +267,9 @@ export function withCloudSynced(
   return {
     ...index,
     documents: index.documents.map((document) =>
-      document.id === id ? vaultDocumentSchema.parse({ ...document, cloud }) : document,
+      document.id === id
+        ? vaultDocumentSchema.parse({ ...withoutKeys(document, ['uploadIssue']), cloud })
+        : document,
     ),
   };
 }
@@ -250,7 +282,8 @@ export function withCloudSynced(
 export function withPhoneOnly(index: VaultIndex, id: string, phoneOnly: boolean): VaultIndex {
   const target = index.documents.find((document) => document.id === id);
   if (!target) return index;
-  const { cloud, ...rest } = target;
+  const { cloud } = target;
+  const rest = withoutKeys(target, ['cloud', 'cloudShare', 'cloudProblem', 'uploadIssue']);
   const updated: VaultDocument = phoneOnly
     ? { ...rest, phoneOnly: true, phoneOnlyChosen: true }
     : { ...target, phoneOnly: false, phoneOnlyChosen: true };
@@ -287,9 +320,152 @@ export function withCloudForgotten(index: VaultIndex, id: string): VaultIndex {
     ...index,
     documents: index.documents.map((document) => {
       if (document.id !== id || !document.cloud) return document;
-      const { cloud: _gone, ...rest } = document;
-      return rest;
+      return withoutKeys(document, ['cloud', 'cloudShare', 'cloudProblem']);
     }),
+  };
+}
+
+export type CloudShare = NonNullable<VaultDocument['cloudShare']>;
+export type CloudProblem = NonNullable<VaultDocument['cloudProblem']>;
+export type UploadIssue = NonNullable<VaultDocument['uploadIssue']>;
+
+function withoutKeys(
+  document: VaultDocument,
+  keys: readonly (keyof VaultDocument)[],
+): VaultDocument {
+  const copy: Partial<VaultDocument> = { ...document };
+  for (const key of keys) delete copy[key];
+  return copy as VaultDocument;
+}
+
+/**
+ * Records why an upload did not go through (null: it did). Returns the same index when nothing
+ * changed, so callers can skip a write.
+ */
+export function withUploadIssue(
+  index: VaultIndex,
+  id: string,
+  issue: UploadIssue | null,
+): VaultIndex {
+  const target = findDocument(index, id);
+  if (!target || (target.uploadIssue ?? null) === issue) return index;
+  return {
+    ...index,
+    documents: index.documents.map((document) => {
+      if (document.id !== id) return document;
+      const rest = withoutKeys(document, ['uploadIssue']);
+      return issue ? { ...rest, uploadIssue: issue } : rest;
+    }),
+  };
+}
+
+/** What the server says about one synced document's centre copies. */
+export type CloudStatus = {
+  readonly shareState?: CloudShare | undefined;
+  readonly shareProblem?: CloudProblem | null | undefined;
+};
+
+/**
+ * Records the server's share state for each synced document it listed (by cloud id). A
+ * document the server did not list, or listed without a state (older server), is left alone.
+ * Returns the same index when nothing changed.
+ */
+export function withCloudStatus(
+  index: VaultIndex,
+  statuses: ReadonlyMap<string, CloudStatus>,
+): VaultIndex {
+  let changed = false;
+  const documents = index.documents.map((document) => {
+    const status = document.cloud ? statuses.get(document.cloud.id) : undefined;
+    if (!status?.shareState) return document;
+    const problem = status.shareState === 'failed' ? (status.shareProblem ?? undefined) : undefined;
+    if (document.cloudShare === status.shareState && document.cloudProblem === problem) {
+      return document;
+    }
+    changed = true;
+    const rest = withoutKeys(document, ['cloudShare', 'cloudProblem', 'uploadIssue']);
+    return {
+      ...rest,
+      cloudShare: status.shareState,
+      ...(problem ? { cloudProblem: problem } : {}),
+    };
+  });
+  return changed ? { ...index, documents } : index;
+}
+
+/**
+ * A change made on the server side (a centre retyped a file it added; the citizen renamed it on
+ * another phone) to apply here: the new local details and what the cloud copy now holds.
+ */
+export type IncomingChange = {
+  readonly documentId: string;
+  /** The cloud copy as this phone last knew it; the change applies only if still so. */
+  readonly expected: NonNullable<VaultDocument['cloud']>;
+  readonly cloud: NonNullable<VaultDocument['cloud']>;
+  readonly title: string;
+  readonly documentType: VaultDocument['documentType'];
+  readonly category: VaultCategoryKey | null;
+};
+
+/**
+ * Applies incoming changes, each only while the document's recorded cloud copy is still the one
+ * the change was planned against — a rename made here meanwhile wins and is sent on the next
+ * run instead. Returns the same index when nothing applied.
+ */
+export function withCloudChanges(
+  index: VaultIndex,
+  changes: readonly IncomingChange[],
+): VaultIndex {
+  let changed = false;
+  const byId = new Map(changes.map((change) => [change.documentId, change]));
+  const documents = index.documents.map((document) => {
+    const change = byId.get(document.id);
+    if (!change || !document.cloud || !sameCloud(document.cloud, change.expected)) return document;
+    changed = true;
+    const rest = withoutKeys(document, ['category']);
+    return vaultDocumentSchema.parse({
+      ...rest,
+      title: change.title,
+      ...(change.documentType ? { documentType: change.documentType } : {}),
+      ...(change.category ? { category: change.category } : {}),
+      cloud: change.cloud,
+    });
+  });
+  return changed ? { ...index, documents } : index;
+}
+
+function sameCloud(
+  a: NonNullable<VaultDocument['cloud']>,
+  b: NonNullable<VaultDocument['cloud']>,
+): boolean {
+  return (
+    a.id === b.id &&
+    a.title === b.title &&
+    a.documentType === b.documentType &&
+    a.category === b.category
+  );
+}
+
+/**
+ * Removes the documents whose cloud copies are `cloudIds` (a centre took back a file it added,
+ * 0054). Nothing is queued for deletion: the server copy is already gone. Returns the new index
+ * and the ids of the documents removed, whose pages the caller deletes.
+ */
+export function withoutWithdrawn(
+  index: VaultIndex,
+  cloudIds: readonly string[],
+): { index: VaultIndex; removed: VaultDocument[] } {
+  const gone = new Set(cloudIds);
+  const removed = index.documents.filter(
+    (document) => document.cloud && gone.has(document.cloud.id),
+  );
+  if (removed.length === 0) return { index, removed };
+  return {
+    index: {
+      ...index,
+      documents: index.documents.filter((document) => !removed.includes(document)),
+    },
+    removed,
   };
 }
 
@@ -314,13 +490,12 @@ export function withCloudAccount(index: VaultIndex, userId: string): VaultIndex 
  * cleared. What is left is the plain on-phone vault; a later account starts from scratch.
  */
 export function withCloudDetached(index: VaultIndex): VaultIndex {
-  const { cloudDeletes: _queue, cloudAccountId: _account, ...rest } = index;
+  const { cloudDeletes: _queue, cloudAccountId: _account, cloudHeld: _held, ...rest } = index;
   return {
     ...rest,
     documents: index.documents.map((document) => {
       if (!document.cloud) return document;
-      const { cloud: _gone, ...kept } = document;
-      return kept;
+      return withoutKeys(document, ['cloud', 'cloudShare', 'cloudProblem']);
     }),
   };
 }
@@ -337,6 +512,47 @@ export function phoneVaultSummary(index: VaultIndex): PhoneVaultSummary {
     (document) => document.phoneOnly === true || !document.cloud,
   ).length;
   return { total: index.documents.length, onlyOnPhone };
+}
+
+/** Records that the cafe-sent file `cloudId` could not be opened here, and why. */
+export function withCloudHeld(
+  index: VaultIndex,
+  cloudId: string,
+  reason: CloudHeldReason,
+): VaultIndex {
+  const held = index.cloudHeld ?? [];
+  const existing = held.find((entry) => entry.id === cloudId);
+  if (existing?.reason === reason) return index;
+  const others = held.filter((entry) => entry.id !== cloudId);
+  return { ...index, cloudHeld: [...others, { id: cloudId, reason }].slice(-500) };
+}
+
+/**
+ * Keeps only the held files the server still lists (`listed`: cloud ids), and — when this
+ * phone can open PDFs now (`pdfAvailable`, an app update) — lets the unsupported ones be tried
+ * again. `retry` drops every hold, for the citizen's Try again. Same index when nothing changed.
+ */
+export function withCloudHeldPruned(
+  index: VaultIndex,
+  options: {
+    readonly listed?: ReadonlySet<string>;
+    readonly pdfAvailable?: boolean;
+    readonly retry?: boolean;
+  },
+): VaultIndex {
+  const held = index.cloudHeld;
+  if (!held || held.length === 0) return index;
+  const kept = options.retry
+    ? []
+    : held.filter(
+        (entry) =>
+          (!options.listed || options.listed.has(entry.id)) &&
+          !(options.pdfAvailable === true && entry.reason === 'pdf_unsupported'),
+      );
+  if (kept.length === held.length) return index;
+  if (kept.length > 0) return { ...index, cloudHeld: kept };
+  const { cloudHeld: _gone, ...rest } = index;
+  return rest;
 }
 
 export function findDocument(index: VaultIndex, id: string): VaultDocument | null {

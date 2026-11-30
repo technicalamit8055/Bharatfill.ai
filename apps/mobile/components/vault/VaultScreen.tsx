@@ -6,7 +6,8 @@
  * route decides which documents exist and what starring, the menus and scanning do. Light-only
  * branded artwork like Home, so it does not read from `useTheme()`.
  *
- * A virtualised `FlatList`, so only the rows on screen decrypt their thumbnails.
+ * A virtualised `FlatList`, so only the rows on screen decrypt their thumbnails. The sync banner
+ * sits above the chips; pulling the list down syncs and reads the vault again.
  */
 
 import { ChevronDown, LayoutGrid, List, X } from 'lucide-react-native';
@@ -15,6 +16,7 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -22,6 +24,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { VaultSyncSummary } from '../../lib/cloud/sync-plan';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import type { VaultCategoryKey } from '../../lib/vault/categories';
 import {
@@ -42,6 +45,7 @@ import { vaultPalette as palette } from './palette';
 import { VaultFilterChips } from './VaultFilterChips';
 import { VaultFolderGrid } from './VaultFolderGrid';
 import { VaultHeader } from './VaultHeader';
+import { VaultSyncBanner } from './VaultSyncBanner';
 
 const GRID_GAP = 12;
 
@@ -63,6 +67,14 @@ export type VaultScreenProps = {
   /** Upload: a photo or PDF already on the phone. */
   readonly onUpload: () => void;
   readonly onRetry: () => void;
+  /** How syncing is going; null shows no banner. */
+  readonly syncSummary?: VaultSyncSummary | null;
+  /** The banner's Try again is running. */
+  readonly syncBusy?: boolean;
+  readonly onSyncAction?: (action: NonNullable<VaultSyncSummary['action']>) => void;
+  /** Pull to refresh: sync now and read the vault again. */
+  readonly refreshing?: boolean;
+  readonly onRefresh?: () => void;
 };
 
 export function VaultScreen({
@@ -76,6 +88,11 @@ export function VaultScreen({
   onScan,
   onUpload,
   onRetry,
+  syncSummary = null,
+  syncBusy = false,
+  onSyncAction,
+  refreshing = false,
+  onRefresh,
 }: VaultScreenProps) {
   const { t } = useTranslation();
   const { width: windowWidth } = useWindowDimensions();
@@ -120,6 +137,10 @@ export function VaultScreen({
         onCloseSearch={closeSearch}
         onMore={onMore}
       />
+
+      {syncSummary && onSyncAction ? (
+        <VaultSyncBanner summary={syncSummary} busy={syncBusy} onAction={onSyncAction} />
+      ) : null}
 
       <VaultFilterChips selected={filter} onSelect={selectFilter} />
 
@@ -251,6 +272,16 @@ export function VaultScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[palette.brandBlue]}
+              tintColor={palette.brandBlue}
+            />
+          ) : undefined
+        }
         initialNumToRender={6}
         windowSize={7}
       />

@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { DERIVATIVE_BUCKET, derivativeStoragePath, validationFailed } from '@assistigo/core';
 import { buildDerivativeMetadata, TOOL_TO_DB_TOOL_TYPE } from '@assistigo/document-tools';
 import { requirePermission, resolveContext } from '@/lib/api/context';
@@ -8,6 +9,9 @@ import { recordUsage } from '@/lib/billing/entitlements';
 import { derivativeCreateSchema, derivativeListSchema } from '@/lib/derivatives/schema';
 import { removeDerivativeObject, verifyDerivativeObject } from '@/lib/derivatives/storage';
 import type { DocumentDerivativeRow, Json } from '@/lib/supabase/database.types';
+import { shareCentreFile } from '@/lib/document-sync';
+import { appCopyFor } from '@/lib/document-sync/app-copy';
+import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 /**
  * GET /api/derivatives — prepared files, newest first.
@@ -158,7 +162,22 @@ export const POST = handler('api.derivatives.create', async (request) => {
 
   await recordUsage(context, 'document_tool', 1, { tool: input.recipe.tool });
 
+  // Saved to a customer who uses the BharatDoc app (a centre profile, 0053): into their app too.
+  const appCopy = input.customerId
+    ? appCopyFor(
+        await shareCentreFile(createSupabaseAdminClient(), {
+          file: { kind: 'derivative', id: input.derivativeId },
+          organizationId: context.organization.id,
+          centre: { organizationId: context.organization.id, name: context.organization.name },
+          operatorId: context.userId,
+          schedule: after,
+        }),
+        { appRow: false },
+      )
+    : undefined;
+
   return created({
+    ...(appCopy ? { appCopy } : {}),
     id: data.id,
     filename: data.filename,
     mimeType: data.mime_type,

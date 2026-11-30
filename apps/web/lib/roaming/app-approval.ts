@@ -17,7 +17,7 @@ import {
 } from '@assistigo/core';
 import type { CustomerAccessGrantRow, CustomerAccessRequestRow } from '../supabase/database.types';
 import type { AssistigoSupabaseClient } from '../supabase/server';
-import { writeCentreAudit } from '../vault/grants';
+import { writeCentreAudit } from './centre-audit';
 import { assertTrustedSlot, citizenCustomerIds } from './citizen-sessions';
 
 /**

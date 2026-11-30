@@ -1,6 +1,8 @@
 /**
- * The Centre access screen's data (migration 0042): fetched when the screen opens, again every
- * 30 seconds while it is open and in the foreground, and on demand after Stop or Trust.
+ * The Centre access screen's data (migration 0042), also shown on the Connect tab: fetched when
+ * the screen opens, again every 30 seconds while it is open, `active` (the Connect tab stays
+ * mounted behind other tabs, so it passes whether it is in view) and the app is in the
+ * foreground, and on demand after Stop or Trust.
  *
  * Offline builds and signed-out phones make no call.
  */
@@ -25,10 +27,11 @@ export type CentreAccessState =
       readonly centres: readonly CentreProfile[];
     };
 
-export function useCentreAccess(): {
+export function useCentreAccess(options: { readonly active?: boolean } = {}): {
   readonly state: CentreAccessState;
   readonly refresh: () => void;
 } {
+  const active = options.active ?? true;
   const enabled = cloudConfig() !== null;
   const [state, setState] = useState<CentreAccessState>(
     enabled ? { status: 'loading' } : { status: 'signed_out' },
@@ -37,7 +40,7 @@ export function useCentreAccess(): {
   const refresh = useCallback(() => setTick((value) => value + 1), []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !active) return;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -80,7 +83,7 @@ export function useCentreAccess(): {
       stop();
       subscription.remove();
     };
-  }, [enabled, tick]);
+  }, [active, enabled, tick]);
 
   return { state, refresh };
 }

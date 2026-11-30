@@ -45,6 +45,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { canRetrySync, type CloudReadiness, type CloudSyncStatus } from '../../lib/cloud/sync-plan';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { VAULT_CATEGORIES, type VaultCategoryKey } from '../../lib/vault/categories';
 import {
@@ -86,6 +87,13 @@ export type DocumentDetailsView = {
   readonly forPortal: boolean;
   /** The centre that added it for the citizen (0047), or null. */
   readonly addedByCentre?: string | null;
+  /** How its backup and cyber cafe copies are doing (0054); null for phone-only or samples. */
+  readonly cloudStatus?: CloudSyncStatus | null;
+  /**
+   * Why this phone cannot share the document with a cyber cafe right now, said instead of the
+   * backup switch and status; null when sharing works, or in an offline build.
+   */
+  readonly sharingBlocked?: Exclude<CloudReadiness, 'ready' | 'unavailable'> | null;
   readonly pages: readonly DocumentPage[];
 };
 
@@ -105,6 +113,12 @@ export type DocumentDetailsScreenProps = {
   readonly onBack: () => void;
   readonly onToggleStar: () => void;
   readonly onTogglePhoneOnly: () => void;
+  /** Runs a sync now, for a document that has not reached the cloud or the cyber cafes yet. */
+  readonly onRetrySync?: () => void;
+  /** A Retry is running. */
+  readonly retryingSync?: boolean;
+  /** Sign in, or enter the Vault PIN on this phone, so sharing can work. */
+  readonly onFixSharing?: (action: 'sign_in' | 'unlock') => void;
   /** `kind` is what the citizen picked for a single image; a booklet is always a PDF. */
   readonly onExport: (action: ExportAction, kind: ExportKind) => void;
   /** Opens the portal preset list; the route renders and shares the file. */
@@ -127,6 +141,9 @@ export function DocumentDetailsScreen({
   onBack,
   onToggleStar,
   onTogglePhoneOnly,
+  onRetrySync,
+  retryingSync = false,
+  onFixSharing,
   onExport,
   onExportForPortal,
   onRename,
@@ -441,6 +458,53 @@ export function DocumentDetailsScreen({
               <Text style={styles.secureBody}>
                 {t('documentDetails.secure.addedBy', { centre: document.addedByCentre })}
               </Text>
+            ) : null}
+            {document.cloudStatus ? (
+              <Text accessibilityLiveRegion="polite" style={styles.secureBody}>
+                {t(`documentDetails.cloud.status.${document.cloudStatus}`)}
+              </Text>
+            ) : null}
+            {document.sharingBlocked ? (
+              <Text accessibilityLiveRegion="polite" style={styles.secureBody}>
+                {t(`documentDetails.cloud.unavailable.${document.sharingBlocked}`)}
+              </Text>
+            ) : null}
+            {onFixSharing &&
+            (document.sharingBlocked === 'signed_out' || document.sharingBlocked === 'locked') ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  onFixSharing(document.sharingBlocked === 'signed_out' ? 'sign_in' : 'unlock')
+                }
+                hitSlop={8}
+                style={({ pressed }) => [pressed && styles.pressed]}
+              >
+                <Text style={styles.retryLabel}>
+                  {t(
+                    document.sharingBlocked === 'signed_out'
+                      ? 'documentDetails.cloud.signIn'
+                      : 'documentDetails.cloud.unlock',
+                  )}
+                </Text>
+              </Pressable>
+            ) : null}
+            {document.cloudStatus && onRetrySync && canRetrySync(document.cloudStatus) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: retryingSync, busy: retryingSync }}
+                disabled={retryingSync}
+                onPress={onRetrySync}
+                hitSlop={8}
+                style={({ pressed }) => [pressed && styles.pressed]}
+              >
+                <Text style={styles.retryLabel}>
+                  {t(
+                    retryingSync
+                      ? 'documentDetails.cloud.retryBusy'
+                      : 'documentDetails.cloud.retry',
+                  )}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         </View>
@@ -866,6 +930,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: palette.textSecondary,
+  },
+  retryLabel: {
+    marginTop: 4,
+    fontSize: 14,
+    fontWeight: '700',
+    color: palette.brandBlue,
   },
 
   footer: {

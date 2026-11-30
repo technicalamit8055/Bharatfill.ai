@@ -244,7 +244,13 @@ size limit; if it is under 15 MB, cap synced files at that limit.
 from the text above: the file route runs its steps in order, not in one database transaction
 (the access event and audit line are written, and must succeed, before the key or any byte is
 read — so a failure can only over-report, never under-report); and the "opened" notification
-is not queued yet (push is Phase 3). Unit tests: `apps/web/lib/vault/bridge.test.ts`.
+is not queued yet (push is Phase 3).
+
+**Removed (2026-11-29):** superseded by §13, so the operator routes (`/api/vault/*`), the
+citizen share-code / request / grant / access routes, `apps/web/lib/vault/`,
+`apps/web/lib/citizen/access.ts` and their tests are gone, as are the app's share-code screen and
+request prompt and the extension's `VAULT_*` messages. The 0038 tables and the core
+`citizen-vault` rules stay; git history has the code if share codes come back.
 
 ## 7. Limits
 
@@ -355,9 +361,9 @@ operator — all features the same." The app is a second way for a citizen to be
 | Deleting the account | Removes the customer row, every mirrored file and its bytes before the vault itself.                                                                                                                                                                                                                                                            |
 
 Removed: the extension's "BharatDoc app" box (`VaultAppBox`) and the dashboard's
-`VaultAccessPanel`. Still in the code but no longer reached: the operator vault routes
-(`/api/vault/*`), the extension's `VAULT_*` messages and their tests — remove in a follow-up once
-§13 has been run end to end.
+`VaultAccessPanel`. The operator vault routes (`/api/vault/*`), the extension's `VAULT_*`
+messages, the app's share-code screen and request prompt, and their tests were removed on
+2026-11-29 (see §6).
 
 Open: AI reading stays off for app documents (`ai_processing_enabled = false`, rule 10) — local
 OCR only until the product owner and legal decide; the platform organization has no plan or
@@ -428,7 +434,7 @@ visiting centre; that was dropped. The rules now:
 | In the list for good  | The first approval links the customer (0044), and the link stays. The list shows no "other centre" tag; the line under the name says "Active (time left)" or "Ask for access".                                                                                                                                                                                                                                                                                                 |
 | Schemes after it ends | After a session ends or the citizen stops it, the locked view still shows what the customer qualifies for (up to 10 schemes; the extension shows three).                                                                                                                                                                                                                                                                                                                       |
 | Own customers         | A customer the centre created stays in its panel for good, unless the citizen locks the centre in the app.                                                                                                                                                                                                                                                                                                                                                                     |
-| Lock (app)            | Profile → Centre access → "Centres that saved your profile" lists the centres that created a profile for the citizen's number, each with Lock / Unlock (`lib/roaming/citizen-locks.ts`). Locking also ends any live grant that centre holds.                                                                                                                                                                                                                                   |
+| Lock (app)            | Connect → Cyber cafe access → Manage → "Centres that saved your profile" lists the centres that created a profile for the citizen's number, each with Lock / Unlock (`lib/roaming/citizen-locks.ts`). Locking also ends any live grant that centre holds.                                                                                                                                                                                                                                   |
 | What a lock does      | `customer_citizen_locks` row (service role only). The centre still lists the customer, masked, flagged "Locked by the customer", and still sees their schemes. The read policies on the profile, values, documents, prepared files and storage close for the centre's members. A new request (app or WhatsApp) mints the usual time-boxed grant, which reopens the record for that operator only. Unlock restores ordinary access.                                             |
 | Who is told           | Audited to the centre as `customer.citizen_locked` / `customer.citizen_unlocked` (ids only). The app approval sheet says approving keeps the citizen in the centre's list.                                                                                                                                                                                                                                                                                                     |
 
@@ -448,3 +454,99 @@ upload a document for them, as for their own customers, and the citizen gets it 
 | The citizen's copy | After the bytes are verified, the server seals a copy with the citizen's document key (format v1) into `citizen-vault`, as a `ready` vault row already linked by `mirror_document_id`, with `added_by_organization_id` / `added_by_centre_name`. An `added` access event goes into the citizen's history. Skipped when the citizen turned cloud backup off. Never fails the upload.                      |
 | On the phone       | Each sync, after queued deletes, lists the cloud vault and pulls centre-added documents it does not hold (`planPulls`): download via `GET /api/citizen/documents/:id/file` (2-minute signed URL, ciphertext), decrypt, save linked to the cloud copy so it is never uploaded back. PDFs become pages through `pdf-pages` (Android); without it they stay in the cloud. Details show "Added by <centre>". |
 | Afterwards         | Rename, move and delete on the phone reach the centre-side copy as for any synced document. A document the citizen deleted is never pulled back.                                                                                                                                                                                                                                                         |
+
+## 18. One profile per person at each centre (migration 0053)
+
+Product owner, 2026-11-29: a person must never be split into two customer records between the
+BharatDoc app and a cyber cafe. Before this, an app account lived only in the "BharatDoc app"
+organization (§13). A centre reached it through a roaming grant, which is a read, so serving an
+app customer meant no applications, fill history, portal logins, document tools or edits. A
+centre that already had the person also listed them twice: its own row, and the 0044 link to the
+app row.
+
+| What              | How                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The rule          | Each centre holds the person as **one of its own customers**, joined to the app account in `citizen_centre_customers` (one row per account per centre, unique per customer row; service-role writes only, members read). Every own-customer feature then works unchanged.                                                                                                                                                                           |
+| When it happens   | After the citizen approves that centre (app tap, WhatsApp code or trusted centre: a live grant over the app row, checked with the operator's JWT). Nothing is joined without that consent.                                                                                                                                                                                                                                                          |
+| Matching          | By the citizen's **verified sign-in number** (the app row's mobile must still be it, `citizen_id_for_mobile`). No customer on that number at the centre: the person is added as a new customer at once (no extra step, within the plan's customer limit). One or more: the operator picks which one, or adds them as new, because a family often shares one phone. Only rows the operator can read are offered, so a row the citizen locked is not. |
+| Documents         | The app's documents are copied into the centre's row (`documents.app_source_document_id`), bytes within `customer-documents`, then read by the centre's usual pipeline (a photo or signature is kept, not read). Copying runs after the response (`after`), five at a time; each phone sync copies what is still missing.                                                                                                                           |
+| Following the app | A rename, retype or folder move in the app reaches the copies; a delete in the app removes the copies and their bytes; deleting the app account removes every copy. The centre's own customer row, and what the centre added to it, stay with the centre (§16).                                                                                                                                                                                     |
+| Privacy locks     | Unchanged: "Centres that saved your profile" lists the joined row like any centre row on the citizen's number, and a lock closes it (0046). While locked, no new copies are made. A row whose mobile was edited away from the citizen's number gets no new copies either.                                                                                                                                                                           |
+| One listing       | Joining deletes the centre's roaming link to the app row, and a later grant over the app row no longer re-links it (`link_customer_on_grant`). The app row's id redirects to the centre's row in the dashboard (`centre_profile_for_app_customer`).                                                                                                                                                                                                 |
+| Routes and code   | `POST /api/customers/:id/roaming/attach` (`{ existingCustomerId: uuid \| null }`); `lib/citizen/centre-profile.ts`; card `app-profile-attach-card.tsx`; audit `customer.app_profile_linked` (ids only).                                                                                                                                                                                                                                             |
+
+Choices made for ease, with the reason:
+
+- **Auto-add when there is no match.** The common case is a person new to the centre. Adding them
+  on approval removes a tap. The picker appears only when the centre already has someone on that
+  number, because merging the wrong family member's documents is worse than one tap.
+- **Copies, not a cross-tenant read.** The centre's features all read `organization_id = mine`.
+  Copying the files keeps every RLS policy as it is, and the app stays in control through
+  follow-through deletes and the lock.
+
+Open (product owner / legal):
+
+- **Retention.** The centre now keeps copies of the documents the citizen synced, for as long as
+  the citizen keeps them in the app and the centre is not locked, rather than reading them only
+  during a time-boxed visit. The approval sheet's wording (`roaming-app-v1`, `roaming-trusted-v1`)
+  and the WhatsApp code text should say so before go-live.
+- Whether locking a centre should also remove the copies already made, not only stop new ones.
+- Records joined before this: centres that already had an app customer linked (0044) get the
+  joined profile on the next approval. Nothing is backfilled without fresh consent.
+- ~~A document the operator uploads on the joined row stays at the centre.~~ Done in §19: an
+  upload on the joined row reaches the citizen's vault like one on the app row.
+
+## 19. One sync structure for shared documents (migration 0054)
+
+Before this, documents moved between the operator panel and the app along two separate link
+chains (`mirror_document_id` from 0041, `app_source_document_id` from 0047) and nothing recorded
+whether a copy was made. After 0053, an upload on the centre's own (joined) row never reached
+the vault; centre copies were made only during a phone sync; an operator delete never reached
+the vault; and every failure was silent.
+
+**The hub.** The `citizen_vault_documents` row is the one shared document. Every customer-side
+copy names it in `documents.vault_document_id` (or `document_derivatives.vault_document_id`):
+the app-organization copy, one copy per joined centre profile (§18), and the centre original a
+vault row was made from (`origin_document_id` / `origin_derivative_id`). Unique indexes make
+each copy exist at most once, so racing requests adopt the winner instead of duplicating.
+
+**Recorded state.** Centre files carry `app_sync_state` (`pending | synced | failed | removed`)
+with `app_sync_error` (the step that failed, never the file's contents) and `app_sync_at`. Vault
+rows carry `share_state` (`pending | shared | failed`), `share_error` and `share_attempts`.
+Only the service role writes these (`guard_document_sync_columns`).
+
+**Who it reaches.** Only a customer who shares with an app (`appAccountForCustomer`): the app
+row, or a joined centre row that is not locked (§16) and still has the app account's mobile,
+and only while cloud backup is on. Phone-only documents (§15) never leave the phone; nothing on
+the server can pull one.
+
+**Flows** (`apps/web/lib/document-sync`):
+
+| Event | What happens |
+| --- | --- |
+| Operator adds a file for a sharing customer (profile, upload page, Document Drop, Document Tools) | Sealed into the vault with the citizen's key, credited to the centre; the centre file is `synced`; copies to the app row and other joined centres follow after the response |
+| Citizen uploads with "Ready for cyber cafe" on | Confirm makes the app copy and each joined centre's copy; the vault row records `shared` or `failed` |
+| Rename, retype, folder move (phone) | Every copy follows; a failure is returned so the phone retries |
+| Centre's OCR finds the real type of a file it added | The vault row follows while it is still Other/generic; the phone brings it in when the citizen has not edited it |
+| Citizen deletes | Copies are removed first, then the vault row; the centre's own original is kept and marked `removed` |
+| Centre deletes a file it added | Withdrawn from the vault (`withdrawn_at`, a `withdrawn` access event); the phone removes its pulled copy. A copy of the citizen's own document is never withdrawn |
+| Anything fails | Recorded with its step; retried on the next listing (phone sync) or Documents tab view, up to 8 times; permanent failures (cannot decrypt, wrong type, too large) are not retried |
+
+**What people see.** The operator's Documents tab shows "In the customer's app / Sending /
+Not in the app yet — Retry / Removed from the app" on each file the centre added, and refreshes
+while anything is on its way. Document Details on the phone says whether the document is backed
+up and ready for cyber cafes, still sending, being retried, unreadable (re-save it) or too large,
+with Try again where it helps.
+
+**Transitional.** The database is shared with production, so 0054 is additive: the old columns
+stay, the new code still writes them, and triggers fill `vault_document_id` on rows old code
+writes. Dropping `mirror_document_id` and `app_source_document_id` is a later, separate
+migration once no old build writes them.
+
+Open (product owner / legal):
+
+- A file a centre withdraws is also deleted from the citizen's phone if it was pulled in there.
+  The citizen's own documents are never affected. Confirm this is wanted.
+- Retention wording from §18 still applies: centres now get copies of new documents without the
+  citizen opening the app.
+- Files a centre added for a joined customer before 0054 are not sent to the app retroactively.

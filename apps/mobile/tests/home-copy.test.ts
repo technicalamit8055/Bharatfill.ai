@@ -22,7 +22,6 @@ const RENDERED_KEYS = [
   'home.tagline',
   'home.notifications',
   'home.notificationsUnread',
-  'home.notificationsUnavailable',
   'home.openProfile',
   'home.hero.title',
   'home.hero.body',

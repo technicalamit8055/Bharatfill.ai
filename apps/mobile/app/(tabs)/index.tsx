@@ -3,7 +3,8 @@
  * navigation and decides what the dashboard holds.
  *
  * The dashboard comes from the encrypted on-device vault, re-read every time the tab comes into
- * focus (as the Vault tab does): document counts per category and the newest documents, whose
+ * focus (as the Vault tab does) and whenever the index is written while Home is showing, so a
+ * file a cyber cafe sends appears without switching screens: document counts per category and the newest documents, whose
  * first pages are decrypted into memory only, as thumbnails. Tapping one opens its details.
  * There is no saved profile, so the greeting has no name. A vault that cannot be read shows the
  * empty dashboard.
@@ -11,13 +12,15 @@
  * Development builds show the design mockup's sample content (`components/home/demo.tsx`) while
  * the phone's vault is empty, so the layout can be reviewed full. The quick actions open the
  * scanner, or Upload (`app/import.tsx`) for a photo or PDF already on the phone; the document
- * checklist adds one particular document, or opens `/checklist`. Features the dashboard points at
- * that do not exist yet — notifications — say so plainly, and nothing is sent.
+ * checklist adds one particular document, or opens `/checklist`. The bell opens the inbox
+ * (`/notifications`), with a dot while it holds something unseen, and the Opportunities card
+ * opens `/opportunities`.
  */
 
+import { matchCitizenOpportunities } from '@assistigo/core';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { showDialog } from '../../lib/dialog/dialog-store';
 import { demoHomeDashboard } from '../../components/home/demo';
@@ -32,7 +35,11 @@ import {
 } from '../../lib/home/dashboard';
 import { coreChecklist } from '../../lib/checklist/checklist';
 import { useChecklistActions } from '../../lib/checklist/use-checklist-actions';
+import { useVaultRefresh } from '../../lib/cloud/use-vault-refresh';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
+import { useInbox } from '../../lib/inbox/use-inbox';
+import { matchingDay } from '../../lib/opportunities/opportunity-view';
+import { useOpportunities } from '../../lib/opportunities/use-opportunities';
 import type { VaultDocument } from '../../lib/vault/vault-index';
 import { listDocuments, readPageDataUri } from '../../lib/vault/vault-storage';
 
@@ -103,6 +110,23 @@ export default function HomeRoute() {
       void load();
     }, [load]),
   );
+  const reload = useCallback(() => void load(), [load]);
+  useVaultRefresh(reload);
+
+  const { unread } = useInbox({ active: isFocused });
+  const { record, schemes } = useOpportunities();
+  const profile = record?.profile ?? null;
+  const opportunitySummary = useMemo(
+    () =>
+      profile
+        ? {
+            closingSoon: matchCitizenOpportunities(profile, schemes, matchingDay(now)).filter(
+              (match) => match.window.kind === 'closing_soon',
+            ).length,
+          }
+        : null,
+    [now, profile, schemes],
+  );
 
   const comingSoon = useCallback(
     (bodyKey: string) => {
@@ -137,8 +161,12 @@ export default function HomeRoute() {
   }, [router]);
 
   const handleOpenNotifications = useCallback(() => {
-    comingSoon('home.notificationsUnavailable');
-  }, [comingSoon]);
+    router.push('/notifications');
+  }, [router]);
+
+  const handleOpenOpportunities = useCallback(() => {
+    router.push('/opportunities');
+  }, [router]);
 
   const handleConnect = useCallback(() => {
     router.navigate('/share');
@@ -166,6 +194,9 @@ export default function HomeRoute() {
         onUpload={handleUpload}
         onChecklistItem={handleChecklistItem}
         onOpenChecklist={handleOpenChecklist}
+        hasUnreadNotifications={unread.size > 0}
+        opportunitySummary={opportunitySummary}
+        onOpenOpportunities={handleOpenOpportunities}
         onOpenNotifications={handleOpenNotifications}
         onOpenProfile={handleOpenProfile}
         onConnect={handleConnect}

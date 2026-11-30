@@ -101,32 +101,6 @@ const centreAccessOverviewSchema = z.object({
 });
 export type CentreAccessOverview = z.infer<typeof centreAccessOverviewSchema>;
 
-// ---- Vault access by centres (design §4.2): requests to approve, live grants, share codes. ----
-const vaultRequestSchema = z.object({
-  id: z.string().uuid(),
-  centreName: z.string(),
-  expiresAt: z.string(),
-  createdAt: z.string(),
-});
-export type VaultRequest = z.infer<typeof vaultRequestSchema>;
-
-const vaultGrantSchema = z.object({
-  id: z.string().uuid(),
-  centreName: z.string(),
-  allowCopy: z.boolean(),
-  expiresAt: z.string(),
-  live: z.boolean(),
-  minutesLeft: z.number(),
-});
-export type VaultGrant = z.infer<typeof vaultGrantSchema>;
-
-/** The citizen picks 30 minutes or 2 hours (design defaults). */
-export type VaultGrantMinutes = 30 | 120;
-export type VaultShareChoice = {
-  readonly durationMinutes: VaultGrantMinutes;
-  readonly allowCopy: boolean;
-};
-
 /** The windows the citizen may give a centre. 43200 (30 days) trusts the centre (0042). */
 export type ProfileAccessMinutes = 60 | 120 | 240 | 43200;
 
@@ -145,8 +119,21 @@ const cloudDocumentSchema = z.object({
   updatedAt: z.string(),
   /** The centre that added it for the citizen (0047); absent from older servers. */
   addedByCentre: z.string().min(1).max(160).nullable().optional(),
+  /**
+   * Whether the server made the copies a cyber cafe sees (0054): `shared`, `pending`, or
+   * `failed` with `shareProblem` saying whether a retry can help. Absent from older servers.
+   */
+  shareState: z.enum(['pending', 'shared', 'failed']).optional(),
+  shareProblem: z.enum(['unreadable', 'retrying']).nullable().optional(),
 });
 export type CloudDocument = z.infer<typeof cloudDocumentSchema>;
+
+const cloudListingSchema = z.object({
+  documents: z.array(cloudDocumentSchema),
+  /** Documents a centre added and then took back (0054); absent from older servers. */
+  withdrawn: z.array(z.string().uuid()).max(500).default([]),
+});
+export type CloudListing = z.infer<typeof cloudListingSchema>;
 
 const documentEnvelope = z
   .object({ document: cloudDocumentSchema })
@@ -356,46 +343,11 @@ export function createCitizenApi(deps: CitizenApiDeps) {
           .transform((v) => v.trusted),
       ),
 
-    // ---- Centres asking for the vault (design §4.2). Approve and code need this phone. ----
-    /** Pending requests and grants (live or recent). */
-    getVaultAccess: () =>
-      call(
-        'GET',
-        '/api/citizen/access',
-        z.object({ requests: z.array(vaultRequestSchema), grants: z.array(vaultGrantSchema) }),
-      ),
-    approveVaultRequest: (requestId: string, deviceId: string, choice: VaultShareChoice) =>
-      call(
-        'POST',
-        `/api/citizen/requests/${encodeURIComponent(requestId)}/approve`,
-        z.object({ grant: vaultGrantSchema }).transform((v) => v.grant),
-        choice,
-        { [CITIZEN_DEVICE_HEADER]: deviceId },
-      ),
-    denyVaultRequest: (requestId: string) =>
-      call('POST', `/api/citizen/requests/${encodeURIComponent(requestId)}/deny`, z.null()),
-    /** Stop: the centre loses access at once. */
-    revokeVaultGrant: (grantId: string) =>
-      call('POST', `/api/citizen/grants/${encodeURIComponent(grantId)}/revoke`, z.null()),
-    /** A 6-digit code to read out at the counter: 5 minutes, one use. */
-    issueShareCode: (deviceId: string, choice: VaultShareChoice) =>
-      call(
-        'POST',
-        '/api/citizen/share-code',
-        z.object({ code: z.string().regex(/^\d{6}$/), expiresAt: z.string() }),
-        choice,
-        { [CITIZEN_DEVICE_HEADER]: deviceId },
-      ),
-
     // ---- Document sync (design §3.2). Every call names this phone's device id. ----------
     listDocuments: (deviceId: string) =>
-      call(
-        'GET',
-        '/api/citizen/documents',
-        z.object({ documents: z.array(cloudDocumentSchema) }).transform((v) => v.documents),
-        undefined,
-        { [CITIZEN_DEVICE_HEADER]: deviceId },
-      ),
+      call('GET', '/api/citizen/documents', cloudListingSchema, undefined, {
+        [CITIZEN_DEVICE_HEADER]: deviceId,
+      }),
     /** A short-lived link to one of this citizen's encrypted files (to pull a centre's upload). */
     getDocumentFileUrl: (deviceId: string, documentId: string) =>
       call(

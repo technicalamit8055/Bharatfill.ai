@@ -238,10 +238,6 @@ function pen([x, y], angle, hue) {
   ];
 }
 
-/** A map pin: a round head of radius 12.5 at `cx, cy`, its point 22 below. */
-const pin = (cx, cy) =>
-  `M${n(cx)} ${n(cy + 22)}C${n(cx - 5)} ${n(cy + 15)} ${n(cx - 12.5)} ${n(cy + 8)} ${n(cx - 12.5)} ${n(cy)}` +
-  `A12.5 12.5 0 0 1 ${n(cx + 12.5)} ${n(cy)}C${n(cx + 12.5)} ${n(cy + 8)} ${n(cx + 5)} ${n(cy + 15)} ${n(cx)} ${n(cy + 22)}Z`;
 const shield = (dx, dy) =>
   `M${n(23.5 + dx)} ${n(3 + dy)}C${n(28 + dx)} ${n(6.5 + dy)} ${n(33 + dx)} ${n(8 + dy)} ${n(40 + dx)} ${n(8.5 + dy)}` +
   `V${n(21 + dy)}C${n(40 + dx)} ${n(32 + dy)} ${n(32.5 + dx)} ${n(39 + dy)} ${n(23.5 + dx)} ${n(43 + dy)}` +
@@ -483,59 +479,13 @@ const ICONS = {
     ],
   },
 
-  // ---- Connect actions ----
-  find_nearby: {
-    hue: 'green',
-    gradients: [body('green'), paper('green')],
-    shapes: [
-      ...sheet(
-        [
-          [23.5, 22],
-          [52, 33.5],
-          [23.5, 45],
-          [-5, 33.5],
-        ],
-        'g1',
-        'green',
-      ),
-      fill(pin(23.5 + DEPTH[0], 15.5 + DEPTH[1]), HUES.green.edge),
-      fill(pin(23.5, 15.5), 'g0'),
-      line('M14 14.5A10 10 0 0 1 20.5 6', WHITE, 1.2, 0.5),
-      fill(disc(23.5, 15.5, 5.2), WHITE),
-    ],
-  },
-  share_document: {
-    hue: 'blue',
-    gradients: [paper('blue'), body('blue')],
-    shapes: [
-      ...sheet(box(6, 3, 28, 37), 'g0', 'blue'),
-      pill(11, 22, 10.5, ACCENT.to),
-      pill(11, 29, 17.5, HUES.blue.paperEdge),
-      pill(11, 22, 24.5, HUES.blue.paperEdge),
-      ...puck(33, 32, 10.6, 'g1', HUES.blue.edge),
-      line('M29 36L37 28M30.5 28H37V34.5', WHITE, 3),
-    ],
-  },
+  // ---- Connect: cyber cafe access ----
   connections: {
     hue: 'orange',
     gradients: [body('orange'), paper('orange')],
     shapes: [
       ...figure(33, 10, 6, 20, 38, 'g1', HUES.orange.paperEdge, true),
       ...figure(17.5, 7, 7.4, 28, 42, 'g0', HUES.orange.edge),
-    ],
-  },
-  request_help: {
-    hue: 'purple',
-    gradients: [body('purple')],
-    shapes: [
-      line('M9.5 27V22A14 14 0 0 1 37.5 22V27', HUES.purple.edge, 5),
-      line('M8.5 26V21A15 15 0 0 1 38.5 21V26', HUES.purple.from, 4.4),
-      line('M37 35C37 40 33 42 27 42', HUES.purple.to, 3),
-      fill(disc(25.5, 42, 3.2), ACCENT.from),
-      ...slab(box(3.5, 22, 12, 16), 'g0', HUES.purple.edge),
-      ...slab(box(31.5, 22, 12, 16), 'g0', HUES.purple.edge),
-      rim(3.5, 22, 5.5, 8),
-      rim(31.5, 22, 5.5, 8),
     ],
   },
 

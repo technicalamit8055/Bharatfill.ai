@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { CITIZEN_APP_ORGANIZATION_ID, notFound } from '@assistigo/core';
-import { writeCentreAudit } from '../vault/grants';
+import { writeCentreAudit } from './centre-audit';
 import { nationalMobile, type CitizenSessionsContext } from './citizen-sessions';
 
 /**

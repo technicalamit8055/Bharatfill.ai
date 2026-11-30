@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest';
 import { ART_ICONS, ART_TINTS, type ArtIconName } from '../components/art-icon/art-icons.generated';
 import { artIconTint } from '../components/art-icon/tint';
 import type { ArtIconArt } from '../components/art-icon/types';
-import { CONNECT_ACTIONS } from '../lib/connect/connect-screen';
 import { QUICK_ACTIONS } from '../lib/home/dashboard';
 import { VAULT_CATEGORIES } from '../lib/vault/categories';
 
 const USED: readonly ArtIconName[] = [
   ...QUICK_ACTIONS,
   ...VAULT_CATEGORIES,
-  ...CONNECT_ACTIONS,
+  // Cyber cafe access on Connect.
+  'connections',
   // Document checklist rows.
   'id_card',
   'photo',

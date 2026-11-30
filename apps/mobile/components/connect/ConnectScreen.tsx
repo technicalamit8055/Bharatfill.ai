@@ -1,20 +1,21 @@
 /**
- * Connect tab — in-person help from a Common Service Center: the "Connect" heading with a help
- * button, the Find a nearby CSC hero, four action cards, the nearby centres carousel and what
- * a centre can help with.
+ * Connect tab — in-person help from a cyber cafe or Common Service Center: the "Connect" heading
+ * with a help button, the Find a nearby CSC hero, Cyber cafe access (which centres can use the
+ * citizen's documents now, with Stop and Manage), the nearby centres carousel and what a centre
+ * can help with. Only things that work are offered: no placeholder actions.
  *
  * Presentational only: the route decides which centres there are and what each tap does.
  * Light-only branded artwork like Home, so it does not read from `useTheme()`.
  */
 
-import { ChevronRight, CircleHelp } from 'lucide-react-native';
+import { CircleHelp } from 'lucide-react-native';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { ConnectAction, NearbyCentre, NearbyCentres } from '../../lib/connect/connect-screen';
+import type { NearbyCentre, NearbyCentres } from '../../lib/connect/connect-screen';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { CONTENT_MAX_WIDTH, PAGE_PADDING } from '../home/layout';
-import { ConnectActionGrid } from './ConnectActionGrid';
+import { CentreAccessCard, type CentreAccessCardProps } from './CentreAccessCard';
 import { ConnectHero } from './ConnectHero';
 import { CscHelpGrid } from './CscHelpGrid';
 import { NearbyCentresCard } from './NearbyCentresCard';
@@ -24,20 +25,21 @@ const HELP_BUTTON_SIZE = 48;
 
 export type ConnectScreenProps = {
   readonly nearby: NearbyCentres;
+  /** Cyber cafe access; null hides it (an offline build has no access to show). */
+  readonly access: CentreAccessCardProps | null;
   readonly onHelp: () => void;
-  readonly onAction: (action: ConnectAction) => void;
+  readonly onFindNearby: () => void;
   readonly onViewMap: () => void;
   readonly onOpenCentre: (centre: NearbyCentre) => void;
-  readonly onViewAllServices: () => void;
 };
 
 export function ConnectScreen({
   nearby,
+  access,
   onHelp,
-  onAction,
+  onFindNearby,
   onViewMap,
   onOpenCentre,
-  onViewAllServices,
 }: ConnectScreenProps) {
   const { t } = useTranslation();
   const { width: windowWidth } = useWindowDimensions();
@@ -64,9 +66,9 @@ export function ConnectScreen({
             </Pressable>
           </View>
 
-          <ConnectHero onFindNearby={() => onAction('find_nearby')} />
+          <ConnectHero onFindNearby={onFindNearby} />
 
-          <ConnectActionGrid width={contentWidth} onAction={onAction} />
+          {access ? <CentreAccessCard {...access} /> : null}
 
           <NearbyCentresCard
             width={contentWidth}
@@ -76,22 +78,9 @@ export function ConnectScreen({
           />
 
           <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text accessibilityRole="header" numberOfLines={1} style={styles.sectionTitle}>
-                {t('connect.services.title')}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('connect.services.viewAll')}
-                accessibilityHint={t('connect.services.viewAllHint')}
-                hitSlop={14}
-                onPress={onViewAllServices}
-                style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}
-              >
-                <Text style={styles.sectionActionLabel}>{t('connect.services.viewAll')}</Text>
-                <ChevronRight color={palette.brandBlue} size={17} strokeWidth={2.4} />
-              </Pressable>
-            </View>
+            <Text accessibilityRole="header" numberOfLines={1} style={styles.sectionTitle}>
+              {t('connect.services.title')}
+            </Text>
             <CscHelpGrid width={contentWidth} />
           </View>
         </View>
@@ -154,26 +143,10 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 4,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   sectionTitle: {
-    flex: 1,
-    marginRight: 8,
     fontSize: 19,
     lineHeight: 25,
     fontWeight: '800',
     color: palette.heading,
-  },
-  sectionAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  sectionActionLabel: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: palette.brandBlue,
   },
 });

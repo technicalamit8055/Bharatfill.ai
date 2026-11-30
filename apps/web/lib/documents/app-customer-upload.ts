@@ -12,8 +12,8 @@ import {
 } from '@assistigo/core';
 import type { z } from 'zod';
 import type { RequestContext } from '../api/context';
-import { logger } from '../api/logger';
-import { addCentreDocumentToVault, mirrorFailure, queueExtraction } from '../citizen/app-customer';
+import { appCopyFor, type AppCopy } from '../document-sync/app-copy';
+import { queueExtraction, shareCentreFile } from '../document-sync';
 import type { AssistigoSupabaseClient } from '../supabase/server';
 import type { uploadIntentSchema } from './schema';
 import {
@@ -131,11 +131,7 @@ export async function loadOwnAppCustomerUpload(
   return row;
 }
 
-/**
- * Whether the citizen's app got a copy. Never says why not: "backup is off" is the citizen's own
- * setting, and a centre has no need to know it. The log has the step when it was a failure.
- */
-export type AppCopy = 'added' | 'not_added';
+export type { AppCopy };
 
 export type AppUploadResult = {
   documentId: string;
@@ -153,7 +149,12 @@ export async function processAppCustomerUpload(
   context: RequestContext,
   admin: Db,
   row: AppDocumentRow,
-  options: { extractionMode?: ExtractionMode | undefined; storeOnly?: boolean | undefined },
+  options: {
+    extractionMode?: ExtractionMode | undefined;
+    storeOnly?: boolean | undefined;
+    /** Runs the other copies after the response (Next's `after`). */
+    schedule?: (task: () => Promise<void>) => void;
+  },
 ): Promise<AppUploadResult> {
   const storeOnly = options.storeOnly === true;
   if (storeOnly && (!isDocumentType(row.document_type) || row.document_type === 'unknown')) {
@@ -197,25 +198,16 @@ export async function processAppCustomerUpload(
     return { documentId: row.id, status: nextStatus, queued: false };
   }
 
-  let appCopy: AppCopy = 'not_added';
-  try {
-    const vaultId = await addCentreDocumentToVault(admin, {
-      documentId: row.id,
-      customerId: row.customer_id as string,
-      bytes: Buffer.from(bytes),
-      mimeType: row.mime_type,
-      documentType: row.document_type,
-      filename: row.original_filename,
-      centre: { organizationId: context.organization.id, name: context.organization.name },
-      operatorId: context.userId,
-    });
-    if (vaultId !== null) appCopy = 'added';
-  } catch (thrown) {
-    logger.warn('citizen.centre_document_vault_failed', {
-      documentId: row.id,
-      ...mirrorFailure(thrown),
-    });
-  }
+  // Into the citizen's vault (lib/document-sync), credited to the operator's centre.
+  const shared = await shareCentreFile(admin, {
+    file: { kind: 'document', id: row.id },
+    organizationId: CITIZEN_APP_ORGANIZATION_ID,
+    centre: { organizationId: context.organization.id, name: context.organization.name },
+    operatorId: context.userId,
+    bytes,
+    ...(options.schedule ? { schedule: options.schedule } : {}),
+  });
+  const appCopy = appCopyFor(shared, { appRow: true }) ?? 'not_added';
 
   if (storeOnly) return { documentId: row.id, status: 'stored', queued: false, appCopy };
 

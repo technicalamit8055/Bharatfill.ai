@@ -11,9 +11,9 @@ import { Tabs, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 
 import { ProfileRequestHost } from '../../components/access/ProfileRequestHost';
-import { VaultRequestHost } from '../../components/access/VaultRequestHost';
 import { AppTabBar } from '../../components/navigation/AppTabBar';
 import { useVaultSync } from '../../lib/cloud/use-vault-sync';
+import { useOpportunityUpkeep } from '../../lib/opportunities/use-opportunities';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { readAppSettings, updateAppSettings } from '../../lib/settings/settings-storage';
 import { useTheme } from '../../theme';
@@ -32,11 +32,13 @@ export default function TabsLayout() {
   // Cloud builds after sign-up: keep the cloud vault following this phone's vault.
   useVaultSync();
 
+  // Scheme dates, and the alerts that follow them.
+  useOpportunityUpkeep();
+
   return (
     <>
       {/* A centre asking to use this citizen's saved details (migration 0039). */}
       <ProfileRequestHost />
-      <VaultRequestHost />
       <Tabs screenOptions={navigation.header} tabBar={(props) => <AppTabBar {...props} />}>
         <Tabs.Screen
           name="index"

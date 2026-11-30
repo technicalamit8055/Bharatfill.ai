@@ -14,6 +14,8 @@ import {
   OtherFolderIcon,
   PhotoSignatureFolderIcon,
 } from '../icons';
+import type { AppSyncState } from '@/lib/supabase/database.types';
+import { AppSyncBadge } from './app-sync-badge';
 import { DocumentRowActions } from './document-row-actions';
 
 /** One row, already localised by the server component (`customer-documents.tsx`). */
@@ -28,6 +30,11 @@ export type FolderDocument = {
   folder: DocumentFolder;
   /** Uploaded by the citizen in the BharatDoc app (0041 mirror). */
   fromApp: boolean;
+  /**
+   * For a file this centre added for a customer who uses the app: whether it reached the app
+   * (0054). Null for everything else, including what came from the app itself.
+   */
+  appSync: AppSyncState | null;
 };
 
 const STATUS_TONE: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
@@ -193,6 +200,8 @@ export function DocumentFolders({
                           <FromAppIcon className="h-3.5 w-3.5" />
                           {t('documents.folders.fromApp')}
                         </span>
+                      ) : document.appSync ? (
+                        <AppSyncBadge documentId={document.id} state={document.appSync} />
                       ) : null}
                     </div>
                   </div>

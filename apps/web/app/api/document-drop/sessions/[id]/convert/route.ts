@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { z } from 'zod';
 import {
   checkCustomerLimit,
@@ -9,6 +10,9 @@ import { requirePermission, resolveContext } from '@/lib/api/context';
 import { handler, ok } from '@/lib/api/response';
 import { loadEntitlementContext } from '@/lib/billing/entitlements';
 import { convertDropSession } from '@/lib/document-drop/service';
+import { shareCentreFile } from '@/lib/document-sync';
+import { appCopyFor, type AppCopy } from '@/lib/document-sync/app-copy';
+import { createSupabaseAdminClient } from '@/lib/supabase/server';
 
 const idSchema = z.string().uuid();
 
@@ -60,7 +64,29 @@ export const POST = handler(
 
     const result = await convertDropSession(context, sessionId, input);
 
+    // A customer who uses the BharatDoc app (a centre profile, 0053) gets the files in their app
+    // too (lib/document-sync). A roaming save is the home centre's record, not this centre's.
+    let appCopy: AppCopy | undefined;
+    if (result.target === 'local') {
+      const admin = createSupabaseAdminClient();
+      for (const documentId of result.documentIds) {
+        const shared = appCopyFor(
+          await shareCentreFile(admin, {
+            file: { kind: 'document', id: documentId },
+            organizationId: context.organization.id,
+            centre: { organizationId: context.organization.id, name: context.organization.name },
+            operatorId: context.userId,
+            schedule: after,
+          }),
+          { appRow: false },
+        );
+        // One failure is what the operator needs to hear about; Retry is on each document.
+        if (shared && appCopy !== 'failed') appCopy = shared;
+      }
+    }
+
     return ok({
+      ...(appCopy ? { appCopy } : {}),
       customerId: result.customerId,
       documentIds: result.documentIds,
       failedFileIds: result.failedFileIds,

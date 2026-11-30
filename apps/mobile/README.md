@@ -308,9 +308,9 @@ need a device.
   foreground, and shortly after a save, rename, move or delete. Document Details → More →
   "Keep on this phone only" keeps one document off the cloud (and deletes a synced copy). Not
   built: bringing synced documents back onto a restored phone.
-- **Operator bridge**: the server routes are built (`apps/web/app/api/vault/*`,
-  `/api/citizen/share-code|access|requests|grants`); the app has no share-code, approve / deny
-  or access-history screens yet, so nothing reaches an operator.
+- **Share Document**: the old share-code bridge was removed (design §13); centres reach an app
+  customer through the roaming approval (`ProfileRequestHost`). Connect → Share Document says
+  it is not live yet.
 - **Consent and access modes**, operator access alerts and access history (spec §3 Feature 4).
 - **Centre directory and location**: no real centres, no location permission, no directions or
   calling.

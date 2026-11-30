@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { z } from 'zod';
 import { extractionModeSchema } from '@assistigo/ai';
 import { requirePermission, resolveContext } from '@/lib/api/context';
@@ -47,10 +48,15 @@ export const POST = handler(
     // An upload this operator made for a BharatDoc app customer (0047) lives in the app
     // organization, out of reach of the ordinary path's organization filter.
     const admin = createSupabaseAdminClient();
+    // The customer's other app copies (app copy, other centres) are made after the response.
     const appUpload = await loadOwnAppCustomerUpload(context, admin, id);
-    if (appUpload) return ok(await processAppCustomerUpload(context, admin, appUpload, options));
+    if (appUpload) {
+      return ok(
+        await processAppCustomerUpload(context, admin, appUpload, { ...options, schedule: after }),
+      );
+    }
 
-    return ok(await processDocument(context, id, options));
+    return ok(await processDocument(context, id, { ...options, schedule: after }));
   },
 );
 

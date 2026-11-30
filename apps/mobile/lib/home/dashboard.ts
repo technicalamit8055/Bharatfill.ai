@@ -50,10 +50,15 @@ export type RecentDocument = {
   readonly thumbnail: ImageSourcePropType;
 };
 
+/** Null on Home until the citizen has given details for matching. */
+export type OpportunitySummary = {
+  /** Matching schemes whose published last date is within a week. */
+  readonly closingSoon: number;
+};
+
 export type HomeDashboard = {
   /** Null until the citizen has a saved profile. */
   readonly citizenName: string | null;
-  readonly hasUnreadNotifications: boolean;
   readonly documentCounts: Readonly<Record<VaultCategoryKey, number>>;
   /** The everyday documents, ticked or not. Empty hides the card: the vault is not read yet. */
   readonly checklist: readonly DocumentChecklistItem[];
@@ -64,7 +69,6 @@ export type HomeDashboard = {
 /** What a citizen with no profile and an empty vault sees. */
 export const EMPTY_HOME_DASHBOARD: HomeDashboard = {
   citizenName: null,
-  hasUnreadNotifications: false,
   documentCounts: { identity: 0, academic: 0, certificate: 0, form_asset: 0 },
   checklist: [],
   recentDocuments: [],

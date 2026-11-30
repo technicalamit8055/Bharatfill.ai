@@ -21,7 +21,7 @@ import {
   type RoamingAccessView,
   type RoamingAppRequestView,
 } from '@assistigo/core';
-import { ApiError, apiFetch, apiFetchBytes, pairWithCode } from '../shared/api';
+import { ApiError, apiFetch, pairWithCode } from '../shared/api';
 import {
   fail,
   ok,
@@ -32,9 +32,6 @@ import {
   type PortalLoginStatus,
   type RoamingSearchResult,
   type SessionState,
-  type VaultDocumentView,
-  type VaultGrantView,
-  type VaultRequestStatus,
 } from '../shared/messages';
 import type { PortalLoginResult } from '../content/login-filler';
 import {
@@ -748,48 +745,6 @@ async function route(message: Message, sender?: chrome.runtime.MessageSender): P
       );
       return ok(results);
     }
-
-    // ---- The citizen's BharatDoc vault (design §4). parseMessage already refused tabs. ----
-    case 'VAULT_REQUEST': {
-      const result = await apiFetch<{ requestId: string; expiresAt: string }>('/api/vault/lookup', {
-        method: 'POST',
-        body: JSON.stringify({ mobile: message.mobile }),
-      });
-      return ok(result);
-    }
-
-    case 'VAULT_REQUEST_STATUS':
-      return ok(await apiFetch<VaultRequestStatus>(`/api/vault/requests/${message.requestId}`));
-
-    case 'VAULT_UNLOCK': {
-      const result = await apiFetch<{ grant: VaultGrantView }>('/api/vault/unlock', {
-        method: 'POST',
-        body: JSON.stringify({ mobile: message.mobile, code: message.code }),
-      });
-      return ok(result);
-    }
-
-    case 'VAULT_LIST_DOCUMENTS':
-      return ok(
-        await apiFetch<{ grant: VaultGrantView; documents: VaultDocumentView[] }>(
-          `/api/vault/grants/${message.grantId}/documents`,
-        ),
-      );
-
-    /*
-     * Decrypted by the server, carried to the side panel as base64 and shown from memory. No
-     * download, no chrome.storage, no file on disk (design §4.3, "zero local residuals").
-     */
-    case 'VAULT_VIEW_DOCUMENT': {
-      const file = await apiFetchBytes(
-        `/api/vault/grants/${message.grantId}/documents/${message.documentId}/file?purpose=viewed`,
-      );
-      return ok({ mimeType: file.mimeType, dataBase64: bytesToBase64(file.bytes) });
-    }
-
-    case 'VAULT_END_GRANT':
-      await apiFetch<null>(`/api/vault/grants/${message.grantId}/end`, { method: 'POST' });
-      return ok(null);
 
     case 'GET_ROAMING_ACCESS': {
       const access = await apiFetch<RoamingAccessView>(

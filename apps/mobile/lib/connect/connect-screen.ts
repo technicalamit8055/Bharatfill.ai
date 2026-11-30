@@ -1,6 +1,6 @@
 /**
- * Connect tab view model, plus the pure helpers its screen needs: the action cards, the "What
- * can CSC help with?" tiles, and how a nearby centre's distance and services are shown.
+ * Connect tab view model, plus the pure helpers its screen needs: the "What can CSC help
+ * with?" tiles, and how a nearby centre's distance and services are shown.
  *
  * Nothing here reads the phone's location or talks to a server. Finding centres near the
  * citizen needs both, and is a privacy decision still to be made; until then a production build
@@ -11,15 +11,6 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Message } from '../home/dashboard';
-
-/** The four cards under the hero, in display order. Each has copy at `connect.actions.<key>`. */
-export const CONNECT_ACTIONS = [
-  'find_nearby',
-  'share_document',
-  'connections',
-  'request_help',
-] as const;
-export type ConnectAction = (typeof CONNECT_ACTIONS)[number];
 
 /** The "What can CSC help with?" tiles, in display order. Copy at `connect.services.<key>`. */
 export const CSC_HELP_TOPICS = [

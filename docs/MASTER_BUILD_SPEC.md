@@ -550,6 +550,18 @@ Built surfaces (as of 2026-09-27):
 8. **Connect tab** — nearby-centre and QR screens (UI only; no directory in release builds).
 9. **Profile tab** — account card and language switch; local expiry reminders.
 
+Added by the product owner (2026-11-30):
+
+- **Opportunities for You** — optional birth year, education, state and category, sealed on the
+  phone and never uploaded; central and state exams and schemes matched on the phone, with
+  document readiness from the vault. Matches read "likely" or "check the conditions", never
+  "eligible". Countdowns come only from published application windows. The app links to official
+  portals or routes to a centre; it never applies, submits or pays.
+- **Opt-in opening and deadline alerts** — scheduled on the phone, with no push service.
+  Lock-screen text names no document and no scheme.
+- **Notification & Activity Inbox** — centre access, document expiry, files a centre added and
+  the scheme alerts asked for.
+
 Pending before cloud-connected release:
 
 - Biometric / PIN app lock.

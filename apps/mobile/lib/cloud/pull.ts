@@ -9,7 +9,10 @@
  * delete on the phone reaches the centre-side copy like any synced document.
  *
  * A PDF becomes pages through the phone's PDF renderer (`pdf-pages`), as an imported PDF does.
- * Without one (iOS, older builds) the PDF is left in the cloud and not downloaded at all.
+ * One that cannot become pages here is held back with its reason (`{ held }`), so the Vault says
+ * it is waiting instead of leaving it out, and it is not downloaded again on every run: no PDF
+ * renderer on this phone (iOS, older builds; not downloaded at all), a password-locked or
+ * damaged PDF, or one longer than the renderer draws. Never saved short of pages.
  *
  * Quiet and best effort, like the rest of sync: nothing is logged, and a failure is retried on
  * the next run. Titles and contents are the citizen's: never logged.
@@ -21,13 +24,20 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { vaultFileAad } from '@assistigo/core';
 
 import { MULTI_PAGE_LIMIT } from '../scan/scan-session';
-import { isPdfImportAvailable, renderPdfPages } from '../scan/pdf-pages';
-import type { PageMimeType } from '../vault/vault-index';
-import { type IncomingPage, saveDocument } from '../vault/vault-storage';
+import {
+  isPdfImportAvailable,
+  PdfLockedError,
+  PdfLockedUnsupportedError,
+  type RenderedPdf,
+  renderPdfPages,
+} from '../scan/pdf-pages';
+import type { CloudHeldReason, PageMimeType } from '../vault/vault-index';
+import { discardIncoming, type IncomingPage, saveDocument } from '../vault/vault-storage';
 import type { ApiResult, CitizenApi, CloudDocument } from './citizen-api';
 import { pulledDetails } from './sync-plan';
 
-export type PullStep = 'ok' | 'failed' | 'offline' | 'signed_out' | 'skipped';
+export type PullStep =
+  'ok' | 'failed' | 'offline' | 'signed_out' | 'skipped' | { readonly held: CloudHeldReason };
 
 export type PullContext = {
   readonly api: CitizenApi;
@@ -43,7 +53,7 @@ const EXTENSION: Record<CloudDocument['mimeType'], string> = {
   'application/pdf': 'pdf',
 };
 
-function stepOf<T>(result: ApiResult<T>): PullStep {
+function stepOf<T>(result: ApiResult<T>): 'ok' | 'failed' | 'offline' | 'signed_out' {
   if (result.ok) return 'ok';
   if (result.error.code === 'NETWORK') return 'offline';
   if (result.error.code === 'SIGNED_OUT') return 'signed_out';
@@ -63,8 +73,8 @@ export async function pullDocument(run: PullContext, document: CloudDocument): P
   const addedBy = document.addedByCentre;
   if (!addedBy) return 'skipped';
   const isPdf = document.mimeType === 'application/pdf';
-  // Nothing to turn it into pages with: leave it in the cloud, and do not download it each run.
-  if (isPdf && !isPdfImportAvailable()) return 'skipped';
+  // Nothing to turn it into pages with: leave it in the cloud, and say it is waiting.
+  if (isPdf && !isPdfImportAvailable()) return { held: 'pdf_unsupported' };
 
   const link = await run.api.getDocumentFileUrl(run.deviceId, document.id);
   if (!link.ok) return stepOf(link);
@@ -94,8 +104,21 @@ export async function pullDocument(run: PullContext, document: CloudDocument): P
     file.create({ overwrite: true });
     file.write(plaintext);
     if (isPdf) {
-      const rendered = await renderPdfPages(file.uri, { maxPages: MULTI_PAGE_LIMIT });
+      let rendered: RenderedPdf;
+      try {
+        rendered = await renderPdfPages(file.uri, { maxPages: MULTI_PAGE_LIMIT });
+      } catch (error) {
+        deleteQuietly(file);
+        const locked =
+          error instanceof PdfLockedError || error instanceof PdfLockedUnsupportedError;
+        return { held: locked ? 'pdf_locked' : 'pdf_unreadable' };
+      }
       deleteQuietly(file);
+      if (rendered.pageCount > rendered.pages.length) {
+        // A form needs every page: never keep part of it as if it were the whole document.
+        discardIncoming(rendered.pages.map((page) => page.uri));
+        return { held: 'pdf_too_long' };
+      }
       pages = rendered.pages.map((page) => ({ uri: page.uri, mimeType: 'image/jpeg' }));
     } else {
       pages = [{ uri: file.uri, mimeType: document.mimeType as PageMimeType }];

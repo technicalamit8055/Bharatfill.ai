@@ -48,6 +48,7 @@ import {
   withDetails,
   withDocument,
   withoutDocument,
+  withoutWithdrawn,
   withPhoneOnly,
   withStarred,
 } from './vault-index';
@@ -178,6 +179,7 @@ async function writeIndex(index: VaultIndex, key: AESEncryptionKey): Promise<voi
   const pending = new File(vaultDirectory(), 'index.enc.pending');
   await sealTo(pending, asciiToBase64(serialiseVaultIndex(index)), INDEX_ASSOCIATED_DATA, key);
   await pending.move(indexFile(), { overwrite: true });
+  signalVaultUpdated();
 }
 
 // ---- Change signal ------------------------------------------------------------------------
@@ -196,6 +198,31 @@ export function onVaultChanged(listener: () => void): () => void {
   };
 }
 
+const updateListeners = new Set<() => void>();
+
+/**
+ * Called after every write of the index, the citizen's own changes and sync's bookkeeping alike
+ * (a file a cyber cafe sent arriving, an upload finishing, a status changing), so screens that
+ * show the vault can read it again. Never with what changed. Returns an unsubscribe. Sync must
+ * not listen to this one: its own writes would wake it.
+ */
+export function onVaultUpdated(listener: () => void): () => void {
+  updateListeners.add(listener);
+  return () => {
+    updateListeners.delete(listener);
+  };
+}
+
+function signalVaultUpdated(): void {
+  for (const listener of updateListeners) {
+    try {
+      listener();
+    } catch {
+      // A listener's failure is its own; the write itself already succeeded.
+    }
+  }
+}
+
 function signalVaultChanged(): void {
   for (const listener of changeListeners) {
     try {
@@ -204,6 +231,36 @@ function signalVaultChanged(): void {
       // A listener's failure is its own; the change itself already succeeded.
     }
   }
+}
+
+// ---- Private record -------------------------------------------------------------------------
+
+const RECORD_ASSOCIATED_DATA = 'bharatfill-opportunities/v1';
+
+function recordFile(): File {
+  return new File(Paths.document, 'opportunities.enc');
+}
+
+/**
+ * The Opportunities record (`lib/opportunities`), sealed with the vault key because it holds
+ * the citizen's answers about themselves. Takes and returns ASCII text. Null when there is
+ * none; throws `VaultUnreadableError` when it does not open.
+ */
+export async function readSealedRecord(): Promise<string | null> {
+  const file = recordFile();
+  if (!file.exists) return null;
+  return atob(await openAsBase64(file, RECORD_ASSOCIATED_DATA, await vaultKey()));
+}
+
+export async function writeSealedRecord(text: string): Promise<void> {
+  const pending = new File(Paths.document, 'opportunities.enc.pending');
+  await sealTo(pending, asciiToBase64(text), RECORD_ASSOCIATED_DATA, await vaultKey());
+  await pending.move(recordFile(), { overwrite: true });
+}
+
+export function deleteSealedRecord(): void {
+  const file = recordFile();
+  if (file.exists) file.delete();
 }
 
 // ---- Public API ---------------------------------------------------------------------------
@@ -442,10 +499,41 @@ export async function readVaultIndex(): Promise<VaultIndex> {
 }
 
 /**
+ * Takes off this phone the centre-added documents whose cloud copies were withdrawn (0054):
+ * index entries, pages and reminders. Sync's own bookkeeping, so it does not signal a change.
+ * Returns how many were removed.
+ */
+export async function removeWithdrawnDocuments(cloudIds: readonly string[]): Promise<number> {
+  if (cloudIds.length === 0) return 0;
+  const key = await vaultKey();
+  const removed = await exclusive(async () => {
+    const result = withoutWithdrawn(await readIndex(key), cloudIds);
+    if (result.removed.length > 0) await writeIndex(result.index, key);
+    return result.removed;
+  });
+  for (const document of removed) {
+    const directory = documentDirectory(document.id);
+    if (directory.exists) directory.delete();
+    if (document.reminderId) {
+      try {
+        await cancelExpiryReminder(document.reminderId);
+      } catch {
+        // A reminder that will not cancel still never names the document; carry on.
+      }
+    }
+  }
+  return removed.length;
+}
+
+/**
  * Applies one sync-state change (`withCloudSynced`, `withCloudDeleteDone`, …) to the index under
  * the same lock as every other write, so a sync never loses a save or rename made meanwhile.
  */
 export async function updateVaultIndex(change: (index: VaultIndex) => VaultIndex): Promise<void> {
   const key = await vaultKey();
-  await exclusive(async () => writeIndex(change(await readIndex(key)), key));
+  await exclusive(async () => {
+    const current = await readIndex(key);
+    const next = change(current);
+    if (next !== current) await writeIndex(next, key);
+  });
 }

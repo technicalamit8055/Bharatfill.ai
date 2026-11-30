@@ -1,9 +1,11 @@
-import { notFound as nextNotFound } from 'next/navigation';
+import { notFound as nextNotFound, redirect } from 'next/navigation';
 import Link from 'next/link';
+import { after } from 'next/server';
 import { Badge, TBody, TD, TH, THead, TR, Table, cn, type Tone } from '@assistigo/ui';
 import {
   CITIZEN_APP_ORGANIZATION_ID,
   CUSTOMER_FIELD_SECTIONS,
+  checkCustomerLimit,
   fieldsInSection,
   formatIndianDate,
   formatInr,
@@ -13,9 +15,16 @@ import {
 import { requirePagePermission } from '@/lib/auth/session';
 import { getTranslations } from '@/lib/i18n/server';
 import { localised } from '@/lib/i18n';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import { customerValuesFromRow } from '@/lib/customers/values';
 import { resolveRoamingAccess } from '@/lib/roaming/service';
+import {
+  attachAppCustomer,
+  findCentreProfile,
+  loadAttachOffer,
+  operatorAuditWriter,
+} from '@/lib/citizen/centre-profile';
+import { loadEntitlementContext } from '@/lib/billing/entitlements';
 import type { AuditLogRow, CustomerRow } from '@/lib/supabase/database.types';
 import { buildCustomerSchemeReport } from '@/lib/schemes/service';
 import { activityDetail } from '@/lib/customers/activity';
@@ -32,6 +41,7 @@ import { AddProfileInfo } from './add-profile-info';
 import { DeleteCustomerButton } from './delete-customer-button';
 import { RoamingLockedCard } from './roaming-locked-card';
 import { RoamingActiveBanner } from './roaming-active-banner';
+import { AppProfileAttachCard } from './app-profile-attach-card';
 import { NextStepsCard } from './next-steps-card';
 import {
   CustomerTabBar,
@@ -87,6 +97,11 @@ export default async function CustomerProfilePage({
   const session = await requirePagePermission('customer.view');
   const { t, locale } = await getTranslations();
   const supabase = await createSupabaseServerClient();
+
+  // A BharatDoc app customer this centre already holds as its own (0053): one profile per
+  // person, so the app row's id opens the centre's row.
+  const centreProfileId = await findCentreProfile(supabase, session.organization.id, id);
+  if (centreProfileId && centreProfileId !== id) redirect(`/customers/${centreProfileId}`);
 
   /*
    * Cross-centre roaming (migration 0024): a customer id reachable from this dashboard is not
@@ -187,6 +202,36 @@ export default async function CustomerProfilePage({
   const isAppCustomer = row.organization_id === CITIZEN_APP_ORGANIZATION_ID;
   const canUploadDocument =
     (!isRoaming || isAppCustomer) && session.permissions.has('document.upload');
+  // The citizen approved this operator: offer to make the person one of this centre's own
+  // customers, so every feature works (0053). The offer re-checks the grant itself.
+  const canAttachNew = session.permissions.has('customer.create');
+  const canAttachExisting = session.permissions.has('customer.update');
+  let attachOffer: Awaited<ReturnType<typeof loadAttachOffer>> = null;
+  if (isRoaming && isAppCustomer && access.session && (canAttachNew || canAttachExisting)) {
+    const admin = createSupabaseAdminClient();
+    const profileContext = {
+      supabase,
+      admin,
+      organizationId: session.organization.id,
+      operatorId: session.userId,
+      audit: operatorAuditWriter(admin, session.organization.id, session.userId),
+      schedule: after,
+    };
+    attachOffer = await loadAttachOffer(profileContext, id);
+    // Nobody on this number here yet: nothing to choose, so no extra step for the operator —
+    // the person becomes this centre's customer now (within the plan's customer limit).
+    if (
+      attachOffer &&
+      attachOffer.candidates.length === 0 &&
+      canAttachNew &&
+      checkCustomerLimit(
+        await loadEntitlementContext({ supabase, organization: session.organization }),
+      ).allowed
+    ) {
+      const attached = await attachAppCustomer(profileContext, id, { existingCustomerId: null });
+      redirect(`/customers/${attached.customerId}`);
+    }
+  }
   const auditLogs = (auditRows ?? []) as AuditLogRow[];
 
   // Matched here rather than in the widget: the evaluation is pure and synchronous, so it costs
@@ -282,6 +327,14 @@ export default async function CustomerProfilePage({
       <div className="space-y-4">
         {isRoaming && access.session ? (
           <RoamingActiveBanner customerId={row.id} session={access.session} />
+        ) : null}
+        {attachOffer ? (
+          <AppProfileAttachCard
+            appCustomerId={row.id}
+            offer={attachOffer}
+            canCreate={canAttachNew}
+            canLinkExisting={canAttachExisting}
+          />
         ) : null}
 
         <nav

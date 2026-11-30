@@ -1,5 +1,5 @@
 /**
- * Local "document expiring soon" reminders, via `expo-notifications`. Nothing leaves the phone:
+ * Local "document expiring soon" reminders and scheme alerts, via `expo-notifications`. Nothing leaves the phone:
  * these are scheduled on the device, with no push token and no server.
  *
  * A notification can show on the lock screen, so its text never carries the document's name,
@@ -86,6 +86,52 @@ export async function scheduleExpiryReminder(at: Date, copy: ReminderCopy): Prom
       channelId: CHANNEL_ID,
     },
   });
+}
+
+/** Whether notifications are already allowed. Never asks. */
+export async function hasReminderPermission(): Promise<boolean> {
+  return (await (await notifications()).getPermissionsAsync()).granted;
+}
+
+const SCHEME_CHANNEL_ID = 'scheme-alerts';
+
+/**
+ * Schedules a scheme alert under the caller's id, so scheduling it again replaces it. Its copy
+ * names no document and no scheme (`lib/opportunities/reminder-plan.ts`).
+ */
+export async function scheduleSchemeNotification(
+  id: string,
+  at: Date,
+  copy: ReminderCopy,
+): Promise<void> {
+  const Notifications = await notifications();
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(SCHEME_CHANNEL_ID, {
+      name: copy.channelName,
+      importance: Notifications.AndroidImportance.DEFAULT,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    });
+  }
+  await Notifications.scheduleNotificationAsync({
+    identifier: id,
+    content: { title: copy.title, body: copy.body },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: at,
+      channelId: SCHEME_CHANNEL_ID,
+    },
+  });
+}
+
+/** Every pending notification whose id starts with `prefix`, as the phone itself lists them. */
+export async function cancelScheduledByPrefix(prefix: string): Promise<void> {
+  const Notifications = await notifications();
+  const pending = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    pending
+      .filter((request) => request.identifier.startsWith(prefix))
+      .map((request) => Notifications.cancelScheduledNotificationAsync(request.identifier)),
+  );
 }
 
 /** Best effort: a reminder that already fired or was cleared by the OS is simply gone. */

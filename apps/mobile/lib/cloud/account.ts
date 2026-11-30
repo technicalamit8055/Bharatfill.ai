@@ -7,6 +7,7 @@
  */
 
 import type { Locale } from '../i18n';
+import { forgetOpportunities } from '../opportunities/opportunity-storage';
 import { withCloudDetached, type DocumentSource } from '../vault/vault-index';
 import { clearVault, updateVaultIndex } from '../vault/vault-storage';
 import { phoneFromAccessToken, revokeCloudSession } from './auth-client';
@@ -19,7 +20,7 @@ import {
 } from './cloud-store';
 import { cloudConfig } from './config';
 import { citizenApi, currentSession } from './session';
-import { requestVaultSync } from './sync';
+import { checkCloudReadiness, requestVaultSync } from './sync';
 
 export type CloudProfile =
   | {
@@ -88,6 +89,8 @@ async function forgetCloudOnPhone(userId: string | null): Promise<void> {
   }
   await clearCloudSession();
   lastAccount = null;
+  // The Vault and Save screens stop offering cyber cafe sharing straight away.
+  await checkCloudReadiness();
 }
 
 /** How long Log out waits for a last sync before giving up on it. */
@@ -121,6 +124,8 @@ export async function logOut(options: {
   const config = cloudConfig();
   if (session && config) await revokeCloudSession(config, session.accessToken);
   await forgetCloudOnPhone(session?.userId ?? null);
+  // The answers about this citizen and their alerts go whatever happens to the documents.
+  await forgetOpportunities();
 
   if (options.removeDocuments) await clearVault({ keepPendingCloudDeletes: true });
 }
@@ -149,6 +154,7 @@ export async function deleteCloudAccount(options: {
     else await updateVaultIndex(withCloudDetached);
   } finally {
     await forgetCloudOnPhone(session?.userId ?? null);
+    await forgetOpportunities();
   }
   return { ok: true };
 }

@@ -22,7 +22,6 @@ export function demoHomeDashboard(now: Date, t: Translate): HomeDashboard {
 
   return {
     citizenName: 'Amit Kumar',
-    hasUnreadNotifications: true,
     documentCounts: { identity: 3, academic: 2, certificate: 4, form_asset: 3 },
     checklist: coreChecklist([], now),
     recentDocuments: [

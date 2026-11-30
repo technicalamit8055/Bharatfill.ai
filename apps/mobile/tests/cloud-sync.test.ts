@@ -6,9 +6,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canRetrySync,
+  cloudSyncStatus,
   cloudTitle,
+  planIncoming,
   planPulls,
   planSync,
+  planWithdrawn,
   pulledDetails,
   syncFileKind,
 } from '../lib/cloud/sync-plan';
@@ -19,14 +23,18 @@ import {
   serialiseVaultIndex,
   type VaultDocument,
   type VaultIndex,
+  withCloudChanges,
   withCloudDeleteDone,
   withCloudForgotten,
+  withCloudStatus,
   withCloudSynced,
   withDetails,
   withDocument,
   withoutDocument,
   withPhoneOnly,
   withUploadFinished,
+  withUploadIssue,
+  withoutWithdrawn,
 } from '../lib/vault/vault-index';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -375,5 +383,136 @@ describe('pulling in what a centre added (0047)', () => {
     expect(details.category).toBeNull();
     expect(details.cloudCategory).toBe('other');
     expect(details.title).toHaveLength(80);
+  });
+});
+
+describe('two-way sync with the cyber cafe side (0054)', () => {
+  const synced = {
+    id: CLOUD_A,
+    title: 'Demo marksheet',
+    documentType: 'marksheet_10' as const,
+    category: 'academic' as const,
+  };
+  const local = doc(A, {
+    title: 'Demo marksheet',
+    documentType: 'marksheet_10',
+    category: 'academic',
+    phoneOnly: false,
+    cloud: synced,
+  });
+  const server = (extra: Partial<{ title: string; documentType: string; category: string }>) => ({
+    id: CLOUD_A,
+    title: synced.title,
+    documentType: synced.documentType,
+    category: synced.category,
+    ...extra,
+  });
+
+  it('brings in a rename made on the server, and then has nothing to send back', () => {
+    const changes = planIncoming(
+      indexOf(local),
+      [server({ title: 'Demo marksheet 2026' })],
+      untitled,
+    );
+    expect(changes).toHaveLength(1);
+    const next = withCloudChanges(indexOf(local), changes);
+    expect(next.documents[0]?.title).toBe('Demo marksheet 2026');
+    expect(plan(next)).toEqual([]);
+    expect(planIncoming(next, [server({ title: 'Demo marksheet 2026' })], untitled)).toEqual([]);
+  });
+
+  it('a change made on this phone wins over one from the server', () => {
+    const renamedHere = indexOf({ ...local, title: 'My own name' });
+    expect(planIncoming(renamedHere, [server({ title: 'Server name' })], untitled)).toEqual([]);
+    expect(plan(renamedHere)).toEqual([
+      expect.objectContaining({ kind: 'update', title: 'My own name' }),
+    ]);
+  });
+
+  it('does not apply a change planned against a copy this phone has since changed', () => {
+    const changes = planIncoming(indexOf(local), [server({ title: 'Server name' })], untitled);
+    const meanwhile = withCloudSynced(indexOf(local), A, { ...synced, title: 'Sent meanwhile' });
+    expect(withCloudChanges(meanwhile, changes)).toBe(meanwhile);
+  });
+
+  it('an unchanged listing changes nothing', () => {
+    expect(planIncoming(indexOf(local), [server({})], untitled)).toEqual([]);
+  });
+
+  it('takes back only files a centre added, never the citizen’s own', () => {
+    const pulled = doc(B, { addedByCentre: 'Demo Centre', cloud: { ...synced, id: CLOUD_B } });
+    const index = indexOf(local, pulled);
+    expect(planWithdrawn(index, [CLOUD_A, CLOUD_B])).toEqual([CLOUD_B]);
+    const { index: next, removed } = withoutWithdrawn(index, [CLOUD_B]);
+    expect(removed.map((document) => document.id)).toEqual([B]);
+    expect(next.documents.map((document) => document.id)).toEqual([A]);
+    // Already gone on the server: nothing is queued to delete.
+    expect(next.cloudDeletes ?? []).toEqual([]);
+  });
+
+  it('records whether the cyber cafe copies were made, and only writes on a change', () => {
+    const index = indexOf(local);
+    const failed = withCloudStatus(
+      index,
+      new Map([[CLOUD_A, { shareState: 'failed' as const, shareProblem: 'retrying' as const }]]),
+    );
+    expect(failed.documents[0]).toMatchObject({ cloudShare: 'failed', cloudProblem: 'retrying' });
+    const again = withCloudStatus(
+      failed,
+      new Map([[CLOUD_A, { shareState: 'failed' as const, shareProblem: 'retrying' as const }]]),
+    );
+    expect(again).toBe(failed);
+    const shared = withCloudStatus(failed, new Map([[CLOUD_A, { shareState: 'shared' as const }]]));
+    expect(shared.documents[0]?.cloudShare).toBe('shared');
+    expect(shared.documents[0]?.cloudProblem).toBeUndefined();
+    // An older server sends no state: what was recorded stays.
+    expect(withCloudStatus(failed, new Map([[CLOUD_A, {}]]))).toBe(failed);
+  });
+
+  it('records an upload problem and clears it once the upload goes through', () => {
+    const pending = indexOf(doc(A, { phoneOnly: false }));
+    const issue = withUploadIssue(pending, A, 'too_large');
+    expect(issue.documents[0]?.uploadIssue).toBe('too_large');
+    expect(withUploadIssue(issue, A, 'too_large')).toBe(issue);
+    const done = withUploadFinished(issue, A, synced);
+    expect(done.documents[0]?.uploadIssue).toBeUndefined();
+    expect(parseVaultIndex(serialiseVaultIndex(issue))?.documents[0]?.uploadIssue).toBe(
+      'too_large',
+    );
+  });
+
+  it('a phone-only document is never uploaded, whatever the server lists', () => {
+    const kept = indexOf(doc(A, { phoneOnly: true, phoneOnlyChosen: true }));
+    expect(plan(kept)).toEqual([]);
+    expect(planIncoming(kept, [server({ title: 'Anything' })], untitled)).toEqual([]);
+    expect(planPulls(kept, [{ id: CLOUD_A, status: 'ready' as const }])).toEqual([]);
+  });
+});
+
+describe('what Document Details says about sync (0054)', () => {
+  const cloud = {
+    id: CLOUD_A,
+    title: 'Demo',
+    documentType: 'generic' as const,
+    category: 'other' as const,
+  };
+  it('says nothing for a phone-only document', () => {
+    expect(cloudSyncStatus(doc(A, { phoneOnly: true, uploadIssue: 'failed' }))).toBeNull();
+  });
+  it('names each state, and offers Retry only where it can help', () => {
+    const cases: [Partial<VaultDocument>, string, boolean][] = [
+      [{}, 'sending', true],
+      [{ uploadIssue: 'too_large' }, 'tooLarge', false],
+      [{ uploadIssue: 'failed' }, 'uploadFailed', true],
+      [{ cloud }, 'shared', false],
+      [{ cloud, cloudShare: 'pending' }, 'sending', true],
+      [{ cloud, cloudShare: 'failed', cloudProblem: 'retrying' }, 'retrying', true],
+      [{ cloud, cloudShare: 'failed', cloudProblem: 'unreadable' }, 'unreadable', false],
+    ];
+    for (const [extra, status, retry] of cases) {
+      const shown = cloudSyncStatus(doc(A, { phoneOnly: false, ...extra }));
+      expect(shown).toBe(status);
+      expect(canRetrySync(shown)).toBe(retry);
+    }
   });
 });

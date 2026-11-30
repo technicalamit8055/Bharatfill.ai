@@ -3,13 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { isAppError } from '@assistigo/core';
 import {
   assertVaultConfigured,
-  generateShareCode,
-  matchesShareCode,
   matchesVaultPin,
-  mobileHmac,
-  newCodeSalt,
   newDocumentKey,
-  shareCodeHmac,
   unwrapDocumentKey,
   vaultPinHmac,
   wrapDocumentKey,
@@ -70,32 +65,6 @@ describe('Vault PIN HMAC', () => {
     expect(vaultPinHmac(CITIZEN, '4826', MASTER)).not.toBe(
       vaultPinHmac(CITIZEN, '4826', OTHER_MASTER),
     );
-  });
-});
-
-describe('mobile HMAC', () => {
-  it('is stable for a number and keyed', () => {
-    expect(mobileHmac('9900012345', MASTER)).toBe(mobileHmac('9900012345', MASTER));
-    expect(mobileHmac('9900012345', MASTER)).not.toBe(mobileHmac('9900012346', MASTER));
-    expect(mobileHmac('9900012345', MASTER)).not.toBe(mobileHmac('9900012345', OTHER_MASTER));
-  });
-
-  it('is not the PIN derivation', () => {
-    expect(mobileHmac('4826', MASTER)).not.toBe(vaultPinHmac(CITIZEN, '4826', MASTER));
-  });
-});
-
-describe('share codes', () => {
-  it('are six digits', () => {
-    for (let i = 0; i < 50; i++) expect(generateShareCode()).toMatch(/^\d{6}$/);
-  });
-
-  it('verify against their salted HMAC only', () => {
-    const salt = newCodeSalt();
-    const stored = shareCodeHmac('849201', salt);
-    expect(matchesShareCode('849201', salt, stored)).toBe(true);
-    expect(matchesShareCode('849202', salt, stored)).toBe(false);
-    expect(matchesShareCode('849201', newCodeSalt(), stored)).toBe(false);
   });
 });
 

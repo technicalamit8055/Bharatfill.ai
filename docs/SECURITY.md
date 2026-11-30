@@ -254,6 +254,22 @@ same protection as an operator upload). Controls:
 Tests: `rls-tests/citizen_app_customers.test.ts`, `apps/web/lib/citizen/app-customer.test.ts`,
 `apps/web/lib/documents/scope.test.ts`.
 
+### Citizen scheme feed and Opportunities (2026-11-30)
+
+- `GET /api/citizen/schemes` is **public on purpose**: published government rules, the same for
+  everyone. It reads no parameter or header, so no token or personal data travels with it and the
+  server cannot tell who matched what. It runs on the service role; `loadCitizenSchemeFeed` is
+  the gate — `organization_id is null` and `is_published`, in the query and again per row — and
+  only citizen-facing fields leave (no counter script, centre fee or id). It is cacheable and has
+  no rate limit of its own.
+- The citizen's birth year, education, state and reservation category stay on the phone, sealed
+  with the vault key (`opportunities.enc`), and matching runs there. **Needs legal review before
+  release:** a caste category is sensitive even on-device, a birth year may be a child's (the
+  form accepts ages 10 and up), and the privacy policy and Play data-safety form should say so.
+- Scheme alerts and expiry reminders are local notifications. Their text carries a date only —
+  no document name and no scheme name, since a scheme can reveal caste, disability or
+  widowhood. The in-app inbox, behind the app lock, does name them.
+
 ### Cross-operator roaming access (migration 0024)
 
 The one place a tenant's row is _meant_ to become readable to a different tenant's session, and

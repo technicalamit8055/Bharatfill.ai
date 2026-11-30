@@ -197,7 +197,16 @@ export type DocumentRow = Timestamps & {
   folder: 'identity' | 'academic' | 'certificate' | 'form_asset' | 'other' | null;
   uploaded_by: string | null;
   deleted_at: string | null;
+  /** Migration 0054: the citizen vault document this file is shared as. Server-written. */
+  vault_document_id?: string | null;
+  /** Migration 0054: whether the file is in the customer's BharatDoc app. Server-written. */
+  app_sync_state?: AppSyncState | null;
+  app_sync_error?: string | null;
+  app_sync_at?: string | null;
 };
+
+/** Migration 0054. */
+export type AppSyncState = 'pending' | 'synced' | 'failed' | 'removed';
 
 export type DocumentExtractionRow = Timestamps & {
   id: string;
@@ -238,6 +247,11 @@ export type DocumentDerivativeRow = {
   metadata: Json;
   created_by: string | null;
   created_at: string;
+  /** Migration 0054, as on `documents`. */
+  vault_document_id?: string | null;
+  app_sync_state?: AppSyncState | null;
+  app_sync_error?: string | null;
+  app_sync_at?: string | null;
 };
 
 export type ApplicationCategory =
@@ -888,6 +902,15 @@ export type CitizenVaultDocumentRow = Timestamps & {
   /** The centre that uploaded it for the citizen (0047); null when the phone synced it. */
   added_by_organization_id?: string | null;
   added_by_centre_name?: string | null;
+  /** Migration 0054: the centre file this row was made from; null for a phone upload. */
+  origin_document_id?: string | null;
+  origin_derivative_id?: string | null;
+  /** Migration 0054: whether the customer-side copy was made. */
+  share_state?: 'pending' | 'shared' | 'failed';
+  share_error?: string | null;
+  share_attempts?: number;
+  /** Migration 0054: the centre that added it took it back. */
+  withdrawn_at?: string | null;
 };
 
 export type VaultAccessGrantRow = {

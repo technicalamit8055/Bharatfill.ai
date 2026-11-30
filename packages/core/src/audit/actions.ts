@@ -229,6 +229,14 @@ export const AUDIT_ACTIONS = define([
     description: 'Customer unlocked this centre in the BharatDoc app',
   },
   {
+    // The citizen approved this centre and the operator joined their BharatDoc app account to
+    // one of the centre's own customers, or added them as one (0053).
+    action: 'customer.app_profile_linked',
+    entityType: 'customer',
+    sensitivity: 'sensitive',
+    description: 'BharatDoc app account joined to a customer profile at this centre',
+  },
+  {
     action: 'customer.roaming_access_revoked',
     entityType: 'customer_access_grant',
     sensitivity: 'sensitive',

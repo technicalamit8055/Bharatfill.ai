@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { after } from 'next/server';
 import {
   CITIZEN_APP_ORGANIZATION_ID,
   DOCUMENT_TYPE_LABELS,
@@ -8,11 +9,12 @@ import {
 } from '@assistigo/core';
 import { getTranslations } from '@/lib/i18n/server';
 import { localised } from '@/lib/i18n';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase/server';
+import { appAccountForCustomer, reconcileCustomer } from '@/lib/document-sync';
 import { isMissingColumnError } from '@/lib/supabase/missing-column';
 import { formatBytes } from '@/lib/documents/format';
 import { AutoRefreshWhileProcessing } from '@/components/documents/auto-refresh-while-processing';
-import type { DocumentRow } from '@/lib/supabase/database.types';
+import type { AppSyncState, DocumentRow } from '@/lib/supabase/database.types';
 import { DocumentsIcon, PlusIcon } from '../icons';
 import { DetailCard, DetailEmpty, PRIMARY_BUTTON } from './detail-card';
 import { DocumentFolders, type FolderDocument } from './document-folders';
@@ -23,8 +25,9 @@ const MAX_DOCUMENTS = 200;
 /** How often an app customer's documents are re-read while open, so a phone upload shows up. */
 const APP_CUSTOMER_REFRESH_MS = 20_000;
 
-const COLUMNS =
+const COLUMNS_BEFORE_0054 =
   'id, original_filename, document_type, mime_type, status, size_bytes, created_at, label, folder';
+const COLUMNS = `${COLUMNS_BEFORE_0054}, app_sync_state`;
 
 type ListedRow = Pick<
   DocumentRow,
@@ -36,7 +39,7 @@ type ListedRow = Pick<
   | 'size_bytes'
   | 'created_at'
   | 'label'
-> & { folder?: DocumentRow['folder'] };
+> & { folder?: DocumentRow['folder']; app_sync_state?: AppSyncState | null };
 
 /**
  * The documents attached to one customer (§7.3.4), in the same folders as the BharatDoc app
@@ -74,15 +77,26 @@ export async function CustomerDocuments({
       .order('created_at', { ascending: false })
       .limit(MAX_DOCUMENTS);
 
+  // A customer who uses the BharatDoc app (the app row, or a centre profile the citizen approved,
+  // 0053): after this render, retry what did not reach the app and copy in what the centre is
+  // missing (lib/document-sync), so the list below catches up on the next refresh.
+  const admin = createSupabaseAdminClient();
+  const sharesWithApp =
+    (await appAccountForCustomer(admin, organizationId, customerId).catch(() => null)) !== null;
+  if (sharesWithApp) after(async () => void (await reconcileCustomer(admin, organizationId, customerId)));
+
   let { data, error } = await query(COLUMNS);
-  // A database that has not run 0043 yet: list everything in its type's folder.
+  // A database behind 0054 / 0043: list what it has, everything in its type's folder.
+  if (isMissingColumnError(error)) ({ data, error } = await query(COLUMNS_BEFORE_0054));
   if (isMissingColumnError(error)) {
-    ({ data, error } = await query(COLUMNS.replace(', folder', '')));
+    ({ data, error } = await query(COLUMNS_BEFORE_0054.replace(', folder', '')));
   }
 
   const rows = (error ? [] : (data ?? [])) as unknown as ListedRow[];
   const isAppCustomer = organizationId === CITIZEN_APP_ORGANIZATION_ID;
-  const isProcessing = rows.some((row) => row.status === 'processing');
+  const isProcessing = rows.some(
+    (row) => row.status === 'processing' || row.app_sync_state === 'pending',
+  );
 
   const documents: FolderDocument[] = rows.map((row) => ({
     id: row.id,
@@ -97,6 +111,7 @@ export async function CustomerDocuments({
     folder: documentFolder(row.document_type, row.folder),
     // Synced from the phone; a file a centre added for the customer (0047) carries no tag.
     fromApp: row.label === 'BharatDoc app',
+    appSync: row.label === 'BharatDoc app' ? null : (row.app_sync_state ?? null),
   }));
 
   return (
@@ -116,7 +131,8 @@ export async function CustomerDocuments({
     >
       {isProcessing ? (
         <AutoRefreshWhileProcessing isProcessing />
-      ) : isAppCustomer ? (
+      ) : sharesWithApp ? (
+        // The citizen's phone can add a document at any moment: re-read while open.
         <AutoRefreshWhileProcessing isProcessing intervalMs={APP_CUSTOMER_REFRESH_MS} />
       ) : null}
       {isAppCustomer ? (

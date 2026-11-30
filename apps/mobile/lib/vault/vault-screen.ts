@@ -10,6 +10,7 @@
 
 import type { ImageSourcePropType } from 'react-native';
 
+import type { SyncBadge } from '../cloud/sync-plan';
 import type { Translate } from '../i18n';
 import { MONTH_KEYS } from '../profile/date-of-birth';
 import type { Message } from '../home/dashboard';
@@ -59,6 +60,11 @@ export type VaultItem = {
   readonly sizeBytes: number | null;
   readonly starred: boolean;
   readonly thumbnail: VaultThumbnail;
+  /**
+   * Whether it reached the cloud vault and cyber cafes (`syncBadgeOf`). Null or absent shows no
+   * mark: an offline build, a sample, or sharing that cannot work yet (the banner says why).
+   */
+  readonly syncBadge?: SyncBadge | null;
 };
 
 export type VaultQuery = {

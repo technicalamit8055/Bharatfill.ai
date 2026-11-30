@@ -645,6 +645,17 @@
         "upload": "Upload",
         "prepare": "Resize"
       }
+    },
+    "appProfile": {
+      "title": "Add to your customers",
+      "matchHelp": "This BharatDoc app user's mobile is already on your customer list. Choose who they are, so you keep one profile for them.",
+      "newHelp": "Save {name} as your customer to make applications, fill forms, save portal logins and use document tools.",
+      "whichOne": "Which customer is this?",
+      "addedOn": "added {date}",
+      "addNewNamed": "Someone else on this number — add {name} as a new customer",
+      "documentsNote": "Documents the customer keeps in the BharatDoc app are copied into this profile and read as usual. If they delete one in the app, it goes from here too. The customer can lock your centre from the app at any time.",
+      "addNew": "Add as new customer",
+      "linkExisting": "Use this customer"
     }
   },
   "applications": {
@@ -1571,7 +1582,8 @@
       "code_paused": "Too many wrong codes. Code entry is paused for a while — ask the customer to approve from their app.",
       "code_wrong": "That code is not right, or it has expired. Ask the customer for a new code.",
       "pin_same": "The new PIN must be different from your current PIN."
-    }
+    },
+    "app_profile_taken": "This app account is already joined to another of your customers."
   },
   "privacy": {
     "sensitiveNotice": "Sensitive value. Revealing it is recorded in the audit log.",
@@ -1598,7 +1610,8 @@
     "appCustomerUploadNote": "If the customer's BharatDoc app can receive it, this file is also added there under your centre's name. You will see the result after uploading.",
     "appCopy": {
       "added": "Saved to the customer's record and added to their BharatDoc app. It is sent to their phone at the next sync.",
-      "notAdded": "Saved to the customer's record, but not added to their BharatDoc app."
+      "notAdded": "Saved to the customer's record, but not added to their BharatDoc app.",
+      "failed": "Saved to the customer's record, but it has not reached their BharatDoc app yet. It is retried automatically; you can also press Retry on the document."
     },
     "noCustomer": "Not attached to a customer",
     "details": "Details",
@@ -1712,7 +1725,16 @@
     },
     "download": "Download",
     "viewNamed": "View {name}",
-    "downloadNamed": "Download {name}"
+    "downloadNamed": "Download {name}",
+    "appSync": {
+      "synced": "In customer's BharatDoc app",
+      "pending": "Sending to BharatDoc app…",
+      "failed": "Not in BharatDoc app yet",
+      "removed": "Customer removed it from their app",
+      "retry": "Retry",
+      "retrying": "Retrying…",
+      "stillFailing": "Still not sent. It will keep retrying on its own."
+    }
   },
   "legal": {
     "privacy": "Privacy Policy",

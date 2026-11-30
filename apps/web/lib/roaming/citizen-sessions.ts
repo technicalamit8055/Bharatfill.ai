@@ -9,7 +9,7 @@ import {
 } from '@assistigo/core';
 import type { CustomerAccessGrantRow } from '../supabase/database.types';
 import type { AssistigoSupabaseClient } from '../supabase/server';
-import { writeCentreAudit } from '../vault/grants';
+import { writeCentreAudit } from './centre-audit';
 
 /**
  * The citizen's "Centre access" screen in the BharatDoc app (migration 0042; design §14):

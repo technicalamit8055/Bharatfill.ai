@@ -123,3 +123,20 @@ export function endedKey(session: Pick<CentreAccess, 'state'>): string {
       return 'centreAccess.expired';
   }
 }
+
+/** How many live sessions the Connect tab lists before "Manage" takes over. */
+export const CONNECT_PREVIEW_LIMIT = 3;
+
+/**
+ * The live sessions the Connect tab lists (trusted first, then soonest to end, as on Centre
+ * access), and how many more are live beyond them.
+ */
+export function liveAccessPreview(
+  sessions: readonly CentreAccess[],
+  now: Date,
+  limit: number = CONNECT_PREVIEW_LIMIT,
+): { readonly shown: readonly CentreAccess[]; readonly more: number } {
+  const { live } = groupCentreAccess(sessions, now);
+  const max = Math.max(0, limit);
+  return { shown: live.slice(0, max), more: Math.max(0, live.length - max) };
+}

@@ -63,6 +63,12 @@ vi.mock('../supabase/server', () => ({
   },
 }));
 
+// The customer's BharatDoc app (lib/document-sync, 0054): its own suite covers what it does.
+const shareCentreFile = vi.fn(async (..._args: unknown[]) => 'not_shared');
+vi.mock('../document-sync', () => ({
+  shareCentreFile: (...args: unknown[]) => shareCentreFile(...args),
+}));
+
 const { processDocument } = await import('./process');
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -77,7 +83,7 @@ type UpdateResult = { error: { code: string } | null };
 type UpdateStep = Promise<UpdateResult> & { eq: () => UpdateStep };
 
 function stubContext(
-  document: { document_type: string; mime_type?: string },
+  document: { document_type: string; mime_type?: string; customer_id?: string },
   bytes = JPEG_BYTES,
   /** Statuses the database's check constraint does not admit yet. */
   refusedStatuses: string[] = [],
@@ -89,7 +95,7 @@ function stubContext(
     storage_path: `org/${ORG}/customer/c/${DOCUMENT}/upload.jpg`,
     mime_type: document.mime_type ?? 'image/jpeg',
     status: 'uploaded',
-    customer_id: null,
+    customer_id: document.customer_id ?? null,
     document_type: document.document_type,
   };
 
@@ -130,13 +136,18 @@ function stubContext(
     },
   };
 
-  const context = { supabase, organization: { id: ORG }, userId: 'user-1' };
+  const context = {
+    supabase,
+    organization: { id: ORG, name: 'Demo Centre' },
+    userId: 'user-1',
+  };
   return { context: context as unknown as Parameters<typeof processDocument>[0], capture };
 }
 
 beforeEach(() => {
   enqueueJob.mockClear();
   runDocumentJob.mockClear();
+  shareCentreFile.mockReset().mockResolvedValue('not_shared');
   loadEntitlementContext.mockClear();
   loadEntitlementContext.mockImplementation(async () => FREE_PLAN_WITH_QUOTA);
 });
@@ -257,5 +268,54 @@ describe('processDocument — reading', () => {
       messageKey: 'billing.limit.ai_extractions',
     });
     expect(enqueueJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('processDocument — the customer’s BharatDoc app (0054)', () => {
+  const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+
+  it('shares the verified bytes before reading, and says the app got it', async () => {
+    shareCentreFile.mockResolvedValue('synced');
+    const order: string[] = [];
+    shareCentreFile.mockImplementation(async () => (order.push('share'), 'synced'));
+    runDocumentJob.mockImplementation(async () => (order.push('read'), { claimed: true }));
+    const { context } = stubContext({ document_type: 'aadhaar_like', customer_id: CUSTOMER });
+
+    const result = await processDocument(context, DOCUMENT, {});
+
+    expect(result).toMatchObject({ appCopy: 'added', queued: true });
+    expect(order).toEqual(['share', 'read']);
+    expect(shareCentreFile.mock.calls[0]?.[1]).toMatchObject({
+      file: { kind: 'document', id: DOCUMENT },
+      organizationId: ORG,
+      centre: { organizationId: ORG, name: 'Demo Centre' },
+      bytes: JPEG_BYTES,
+    });
+  });
+
+  it('says so when it did not get there, and still keeps the file', async () => {
+    shareCentreFile.mockResolvedValue('failed');
+    const { context } = stubContext({ document_type: 'photo', customer_id: CUSTOMER });
+    expect(await processDocument(context, DOCUMENT, { storeOnly: true })).toEqual({
+      documentId: DOCUMENT,
+      status: 'stored',
+      queued: false,
+      appCopy: 'failed',
+    });
+  });
+
+  it('says nothing for a customer with no app', async () => {
+    const { context } = stubContext({ document_type: 'photo', customer_id: CUSTOMER });
+    const result = await processDocument(context, DOCUMENT, { storeOnly: true });
+    expect(result).not.toHaveProperty('appCopy');
+  });
+
+  it('never shares a file that lied about what it is', async () => {
+    const { context } = stubContext(
+      { document_type: 'aadhaar_like', customer_id: CUSTOMER },
+      PDF_BYTES,
+    );
+    await expect(processDocument(context, DOCUMENT, {})).rejects.toBeInstanceOf(AppError);
+    expect(shareCentreFile).not.toHaveBeenCalled();
   });
 });

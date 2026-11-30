@@ -15,6 +15,8 @@ import { logger } from '../../api/logger';
 import { AI_PROVIDER_PRESETS, loadOrgAiSettings, loadPlatformAiSettings } from '../../ai/vendor-settings';
 import type { AssistigoSupabaseClient } from '../../supabase/server';
 import type { DocumentRow, Json } from '../../supabase/database.types';
+// Call-time only: document-sync's extraction step runs jobs through this module's runner.
+import { followCentreRetype } from '../../document-sync/centre';
 
 /**
  * `ocr.extract` — run the extraction pipeline for one uploaded document.
@@ -190,6 +192,10 @@ export async function handleOcrExtract(
         throw documentError;
       }
     }
+
+    // A file the centre put into a citizen's BharatDoc app untyped takes the type there too
+    // (lib/document-sync, 0054). Best effort, never fails the job.
+    if (extraction.documentType !== 'unknown') await followCentreRetype(supabase, document.id);
 
     // Counts, modes and provider names only — never a key, a label or a value (§24.2).
     logger.info('jobs.ocr_extract.completed', {

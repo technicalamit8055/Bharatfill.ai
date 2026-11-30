@@ -40,6 +40,20 @@ export const vaultPalette = {
 
   neutralTag: { background: '#EEF2F7', text: '#475569' },
 
+  /** Sync marks on cards (text on white, above 4.5:1) and the sync banner. */
+  sync: {
+    synced: '#15703A',
+    pending: '#9A5B00',
+    failed: '#B42318',
+    phone_only: '#475569',
+  },
+  banner: {
+    neutral: { surface: '#EEF3FB', border: '#DCE6F5', icon: '#1D56C9', text: '#1E293B' },
+    progress: { surface: '#EEF3FB', border: '#DCE6F5', icon: '#1D56C9', text: '#1E293B' },
+    warning: { surface: '#FFF6E8', border: '#FBE3BF', icon: '#9A5B00', text: '#3B2A10' },
+    success: { surface: '#ECF8F1', border: '#D2EEDD', icon: '#15703A', text: '#14361F' },
+  },
+
   categories: {
     identity: {
       tile: '#EDF4FF',

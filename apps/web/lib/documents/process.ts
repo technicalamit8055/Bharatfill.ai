@@ -12,6 +12,8 @@ import {
 import type { RequestContext } from '../api/context';
 import { logger } from '../api/logger';
 import { loadEntitlementContext } from '../billing/entitlements';
+import { appCopyFor, type AppCopy } from '../document-sync/app-copy';
+import { shareCentreFile } from '../document-sync';
 import { serverEnv } from '../env';
 import { enqueueJob } from '../jobs/queue';
 import { runDocumentJob } from '../jobs/runner';
@@ -37,9 +39,17 @@ export type ProcessDocumentOptions = {
    * "Read again" on the document page can still read it later.
    */
   storeOnly?: boolean | undefined;
+  /** Runs the customer's other app copies after the response (Next's `after`). */
+  schedule?: ((task: () => Promise<void>) => void) | undefined;
 };
 
-export type ProcessDocumentResult = { documentId: string; status: string; queued: boolean };
+export type ProcessDocumentResult = {
+  documentId: string;
+  status: string;
+  queued: boolean;
+  /** Whether the file reached the customer's BharatDoc app; absent when they have none (0054). */
+  appCopy?: AppCopy;
+};
 
 type ProcessableRow = Pick<
   DocumentRow,
@@ -97,10 +107,11 @@ export async function processDocument(
     if (!extraction.allowed) throw entitlementExceeded(extraction.reason);
   }
 
-  await assertUploadIsWhatItClaims(context, row);
+  const bytes = await assertUploadIsWhatItClaims(context, row);
 
   if (storeOnly) {
-    return { documentId, status: await markStored(context, documentId), queued: false };
+    const status = await markStored(context, documentId);
+    return { documentId, status, queued: false, ...(await shareWithApp(context, row, bytes, options)) };
   }
 
   // Queue before flipping the status. The other order leaves a document stuck in `processing`
@@ -121,15 +132,42 @@ export async function processDocument(
 
   if (statusError) throw statusError;
 
+  // Before reading, which can take a while: the citizen's copy should not wait on the reader.
+  const shared = await shareWithApp(context, row, bytes, options);
   const status = (await runInline(documentId, options.extractionMode)) ?? 'processing';
 
-  return { documentId, status, queued: !job.deduplicated };
+  return { documentId, status, queued: !job.deduplicated, ...shared };
 }
 
+/**
+ * When this customer shares documents with a BharatDoc app account — a centre profile the
+ * citizen approved (0053) — the verified file goes into their app too (lib/document-sync).
+ * Never fails the upload; the outcome is returned for the operator and kept on the document.
+ */
+async function shareWithApp(
+  context: RequestContext,
+  row: ProcessableRow,
+  bytes: Uint8Array,
+  options: ProcessDocumentOptions,
+): Promise<{ appCopy?: AppCopy }> {
+  if (!row.customer_id) return {};
+  const result = await shareCentreFile(createSupabaseAdminClient(), {
+    file: { kind: 'document', id: row.id },
+    organizationId: context.organization.id,
+    centre: { organizationId: context.organization.id, name: context.organization.name },
+    operatorId: context.userId,
+    bytes,
+    ...(options.schedule ? { schedule: options.schedule } : {}),
+  });
+  const appCopy = appCopyFor(result, { appRow: false });
+  return appCopy ? { appCopy } : {};
+}
+
+/** Returns the verified bytes, so the app copy does not download them a second time. */
 async function assertUploadIsWhatItClaims(
   context: RequestContext,
   row: ProcessableRow,
-): Promise<void> {
+): Promise<Uint8Array> {
   let bytes: Uint8Array;
   try {
     bytes = await downloadObject(context.supabase, row.storage_path, row.storage_bucket);
@@ -155,6 +193,7 @@ async function assertUploadIsWhatItClaims(
       .eq('organization_id', context.organization.id);
     throw mismatch;
   }
+  return bytes;
 }
 
 /**

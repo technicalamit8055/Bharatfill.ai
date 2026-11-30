@@ -11,11 +11,7 @@ const { addCopy, queue, route } = vi.hoisted(() => ({
   queue: vi.fn(),
   route: { context: null as unknown, admin: null as unknown },
 }));
-vi.mock('../citizen/app-customer', () => ({
-  addCentreDocumentToVault: addCopy,
-  queueExtraction: queue,
-  mirrorFailure: () => ({ reason: 'MirrorError', step: 'unwrap_key', code: null }),
-}));
+vi.mock('../document-sync', () => ({ shareCentreFile: addCopy, queueExtraction: queue }));
 vi.mock('@/lib/api/context', () => ({
   resolveContext: async () => route.context,
   requirePermission: () => undefined,
@@ -134,7 +130,7 @@ function upload(overrides: Row = {}): Row {
 }
 
 beforeEach(() => {
-  addCopy.mockReset().mockResolvedValue('vault-id');
+  addCopy.mockReset().mockResolvedValue('synced');
   queue.mockReset();
 });
 
@@ -225,14 +221,25 @@ describe('processing', () => {
     expect(queue).toHaveBeenCalledOnce();
   });
 
-  it('answers the same for backup off and a failed copy, and still reads the file', async () => {
-    addCopy.mockResolvedValueOnce(null);
-    const off = await run(upload()).result;
-    addCopy.mockRejectedValueOnce(new Error('wrong key'));
-    const failed = await run(upload()).result;
-    expect(off).toEqual(failed);
-    expect(failed).toMatchObject({ appCopy: 'not_added', queued: true });
+  it('never says the citizen turned backup off, says a failure is a failure, and still reads the file', async () => {
+    addCopy.mockResolvedValueOnce('not_shared');
+    expect(await run(upload()).result).toMatchObject({ appCopy: 'not_added', queued: true });
+    addCopy.mockResolvedValueOnce('failed');
+    expect(await run(upload()).result).toMatchObject({ appCopy: 'failed', queued: true });
     expect(queue).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares the verified bytes in the app row, credited to the operator’s centre', async () => {
+    await run(upload()).result;
+    expect(addCopy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        file: { kind: 'document', id: DOCUMENT },
+        organizationId: CITIZEN_APP_ORGANIZATION_ID,
+        centre: expect.objectContaining({ organizationId: CENTRE }),
+        bytes: expect.any(Uint8Array),
+      }),
+    );
   });
 
   it('two presses at once seal one copy', async () => {
