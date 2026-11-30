@@ -50,6 +50,42 @@ describe('detector — field discovery', () => {
     ]);
   });
 
+  it('reports a radio group once, labelled with its question and listing every option', () => {
+    // Shaped like RTPS Bihar's residence-certificate gender question.
+    const doc = render(`
+      <form>
+        <div class="row">
+          <div class="col">
+            <label>लिंग / Gender <span>*</span></label>
+            <div>
+              <input type="radio" name="attr_1008" id="g1" value="1" /><label for="g1">पुरुष / Male</label>
+              <input type="radio" name="attr_1008" id="g2" value="2" checked /><label for="g2">स्त्री / Female</label>
+              <label><input type="radio" name="attr_1008" value="3" /> तृतीय लिंग / Third Gender</label>
+            </div>
+          </div>
+          <div class="col">
+            <label for="sal">अभिवादन / Salutation</label>
+            <select id="sal" name="salutation"><option value="">Please Select</option></select>
+          </div>
+        </div>
+      </form>
+    `);
+
+    const fields = detectFields(doc);
+    const radios = fields.filter((field) => field.inputType === 'radio');
+    expect(radios).toHaveLength(1);
+    expect(radios[0]?.id).toBe('g1');
+    expect(radios[0]?.labelText).toBe('लिंग / Gender *');
+    expect(radios[0]?.options).toEqual([
+      { value: '1', label: 'पुरुष / Male' },
+      { value: '2', label: 'स्त्री / Female' },
+      { value: '3', label: 'तृतीय लिंग / Third Gender' },
+    ]);
+    // Something is chosen, but which one is the customer's data and is never reported.
+    expect(radios[0]?.hasValue).toBe(true);
+    expect(fields.map((field) => field.name)).toEqual(['attr_1008', 'salutation']);
+  });
+
   it('ignores hidden, submit and button inputs', () => {
     const doc = render(`
       <form>

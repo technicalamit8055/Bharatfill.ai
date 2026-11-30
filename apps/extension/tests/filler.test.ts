@@ -106,6 +106,85 @@ describe('filler — writes values correctly', () => {
     expect((doc.getElementById('f') as HTMLInputElement).checked).toBe(false);
   });
 
+  it('picks a bilingual radio caption by its English half, never Female for Male', async () => {
+    // Shaped like RTPS Bihar's residence-certificate gender question.
+    const doc = render(`
+      <form>
+        <label>लिंग / Gender <span>*</span></label>
+        <div>
+          <input type="radio" name="attr_1008" id="g1" value="1" /><label for="g1">पुरुष / Male</label>
+          <input type="radio" name="attr_1008" id="g2" value="2" /><label for="g2">स्त्री / Female</label>
+          <input type="radio" name="attr_1008" id="g3" value="3" /> तृतीय लिंग / Third Gender
+        </div>
+      </form>
+    `);
+    const checked = () =>
+      Array.from(doc.querySelectorAll<HTMLInputElement>('input')).map((radio) => radio.checked);
+
+    const male = await applyFill(doc, [
+      { signature: signatureOf(doc, 'attr_1008'), value: 'Male', inputType: 'radio' },
+    ]);
+    expect(male[0]?.action).toBe('filled');
+    expect(checked()).toEqual([true, false, false]);
+
+    await applyFill(doc, [
+      { signature: signatureOf(doc, 'attr_1008'), value: 'Female', inputType: 'radio' },
+    ]);
+    expect(checked()).toEqual([false, true, false]);
+
+    await applyFill(doc, [
+      { signature: signatureOf(doc, 'attr_1008'), value: 'Third Gender', inputType: 'radio' },
+    ]);
+    expect(checked()).toEqual([false, false, true]);
+  });
+
+  it('picks a Hindi-only radio caption for an English value', async () => {
+    const doc = render(`
+      <form>
+        <label><input type="radio" name="ling" value="1" /> पुरुष</label>
+        <label><input type="radio" name="ling" value="2" /> महिला</label>
+        <label><input type="radio" name="ling" value="3" /> तृतीय लिंग</label>
+      </form>
+    `);
+    const checked = () =>
+      Array.from(doc.querySelectorAll<HTMLInputElement>('input')).map((radio) => radio.checked);
+
+    const female = await applyFill(doc, [
+      { signature: signatureOf(doc, 'ling'), value: 'Female', inputType: 'radio' },
+    ]);
+    expect(female[0]?.action).toBe('filled');
+    expect(checked()).toEqual([false, true, false]);
+
+    await applyFill(doc, [
+      { signature: signatureOf(doc, 'ling'), value: 'Transgender', inputType: 'radio' },
+    ]);
+    expect(checked()).toEqual([false, false, true]);
+
+    // "Other" is a different answer from "Third Gender": nothing is picked.
+    const other = await applyFill(doc, [
+      { signature: signatureOf(doc, 'ling'), value: 'Other', inputType: 'radio' },
+    ]);
+    expect(other[0]?.action).toBe('skipped');
+    expect(checked()).toEqual([false, false, true]);
+  });
+
+  it('selects a Hindi-only dropdown option for an English value', async () => {
+    const doc = render(`
+      <form>
+        <select name="ling">
+          <option value="">चुनें</option>
+          <option value="F">महिला</option>
+          <option value="M">पुरुष</option>
+        </select>
+      </form>
+    `);
+    const results = await applyFill(doc, [
+      { signature: signatureOf(doc, 'ling'), value: 'Male', inputType: 'select-one' },
+    ]);
+    expect(results[0]?.action).toBe('filled');
+    expect(doc.querySelector('select')!.value).toBe('M');
+  });
+
   it('ticks a checkbox', async () => {
     const doc = render(`<form><input type="checkbox" name="whatsapp" /></form>`);
     const results = await applyFill(doc, [

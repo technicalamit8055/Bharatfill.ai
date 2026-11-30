@@ -62,6 +62,18 @@ export async function ensureReminderPermission(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
+/**
+ * Whether reminders are already allowed, without asking. Used to turn a reminder on by itself
+ * (a certificate's expiry read from its issue date) only where no prompt would pop up.
+ */
+export async function hasReminderPermission(): Promise<boolean> {
+  try {
+    return (await (await notifications()).getPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
+
 export type ReminderCopy = {
   readonly title: string;
   readonly body: string;
@@ -86,11 +98,6 @@ export async function scheduleExpiryReminder(at: Date, copy: ReminderCopy): Prom
       channelId: CHANNEL_ID,
     },
   });
-}
-
-/** Whether notifications are already allowed. Never asks. */
-export async function hasReminderPermission(): Promise<boolean> {
-  return (await (await notifications()).getPermissionsAsync()).granted;
 }
 
 const SCHEME_CHANNEL_ID = 'scheme-alerts';
@@ -141,4 +148,37 @@ export async function cancelExpiryReminder(id: string): Promise<void> {
   } catch {
     // Nothing to undo.
   }
+}
+
+/** Cancels every notification a document holds (`reminderIdsOf`), best effort. */
+export async function cancelExpiryReminders(ids: readonly string[]): Promise<void> {
+  for (const id of ids) await cancelExpiryReminder(id);
+}
+
+/** A document's notifications once scheduled: the first, then its follow-ups. */
+export type ScheduledReminders = {
+  readonly reminderId: string | null;
+  readonly followUpReminderIds: readonly string[];
+};
+
+export const NO_REMINDERS: ScheduledReminders = { reminderId: null, followUpReminderIds: [] };
+
+/**
+ * Schedules one notification per plan (`reminderPlansFor`), each worded for its own day.
+ * All or nothing: if one fails, those already set are cancelled and the error is thrown, so a
+ * document never keeps half its reminders without knowing it.
+ */
+export async function scheduleExpiryReminders<Plan extends { readonly at: Date }>(
+  plans: readonly Plan[],
+  copyFor: (plan: Plan) => ReminderCopy,
+): Promise<ScheduledReminders> {
+  const ids: string[] = [];
+  try {
+    for (const plan of plans) ids.push(await scheduleExpiryReminder(plan.at, copyFor(plan)));
+  } catch (error) {
+    await cancelExpiryReminders(ids);
+    throw error;
+  }
+  const [reminderId = null, ...followUpReminderIds] = ids;
+  return { reminderId, followUpReminderIds };
 }

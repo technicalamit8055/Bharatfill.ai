@@ -22,7 +22,10 @@ import { FileUp, Files, ScanLine, Star, StarOff, Trash2 } from 'lucide-react-nat
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { showActionSheet, showDialog } from '../../lib/dialog/dialog-store';
+import { MemberSwitcher } from '../../components/family/MemberSwitcher';
 import { DEMO_ID_PREFIX, demoVaultItems } from '../../components/vault/demo';
+import { documentsOf } from '../../lib/family/family';
+import { useMemberSwitcher } from '../../lib/family/use-member-switcher';
 import { VaultScreen, type VaultScreenState } from '../../components/vault/VaultScreen';
 import { requestVaultSync, retryVaultSync } from '../../lib/cloud/sync';
 import { syncBadgeOf, type VaultSyncSummary, vaultSyncSummary } from '../../lib/cloud/sync-plan';
@@ -30,6 +33,7 @@ import { useSyncState } from '../../lib/cloud/sync-state';
 import { useVaultRefresh } from '../../lib/cloud/use-vault-refresh';
 import type { Translate } from '../../lib/i18n';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
+import { everydayKindLabelKey } from '../../lib/vault/everyday';
 import { documentTypeLabelKey } from '../../lib/vault/save-document';
 import type { VaultDocument } from '../../lib/vault/vault-index';
 import type { VaultItem } from '../../lib/vault/vault-screen';
@@ -37,9 +41,18 @@ import {
   deleteDocument,
   documentSizeBytes,
   readPageDataUri,
+  readSearchTexts,
   readVaultIndex,
   setStarred,
 } from '../../lib/vault/vault-storage';
+import { readUnreadDocuments } from '../../lib/ocr/read-documents';
+
+/** What search looks through besides the name and tags: the details read off it, and its text. */
+function searchTextOf(document: VaultDocument, text: string | undefined): string | undefined {
+  const parts = [...(document.reading?.fields.map((field) => field.value) ?? []), text ?? ''];
+  const joined = parts.filter((part) => part !== '').join('\n');
+  return joined === '' ? undefined : joined;
+}
 
 function sizeOf(document: VaultDocument): number | null {
   try {
@@ -54,9 +67,12 @@ function toItem(document: VaultDocument, t: Translate): VaultItem {
     id: document.id,
     title: document.title ?? t(`vault.untitled.${document.source}`),
     category: document.category ?? null,
-    tag: document.documentType
-      ? t(documentTypeLabelKey(document.documentType))
-      : t(`vault.source.${document.source}`),
+    tag: document.everydayKind
+      ? t(everydayKindLabelKey(document.everydayKind))
+      : document.documentType
+        ? t(documentTypeLabelKey(document.documentType))
+        : t(`vault.source.${document.source}`),
+    everyday: document.everydayKind !== undefined,
     tags: document.tags ?? [],
     createdAt: new Date(document.createdAt),
     pageCount: document.pages.length,
@@ -78,6 +94,10 @@ export default function VaultRoute() {
 
   const [state, setState] = useState<VaultScreenState>({ status: 'loading' });
   const [now, setNow] = useState(() => new Date());
+  /** Every person's documents, for the switcher's expiry dots. */
+  const [allDocuments, setAllDocuments] = useState<readonly VaultDocument[]>([]);
+  const switcher = useMemberSwitcher(allDocuments, now);
+  const active = switcher.family.active;
   /** The vault documents behind the items on screen, for decrypting their thumbnails. */
   const documents = useRef<ReadonlyMap<string, VaultDocument>>(new Map());
   /** Drops the result of a read that a newer one has overtaken. */
@@ -95,28 +115,58 @@ export default function VaultRoute() {
     const ticket = ++latestLoad.current;
     try {
       const index = await readVaultIndex();
-      const found = index.documents;
+      const everyone = index.documents;
       if (ticket !== latestLoad.current) return;
+      // One person's documents at a time: the citizen, or the family member picked above.
+      const shown = documentsOf(everyone, active);
 
       const openedAt = new Date();
-      documents.current = new Map(found.map((document) => [document.id, document]));
-      setListed({ documents: found, heldCount: index.cloudHeld?.length ?? 0 });
+      documents.current = new Map(shown.map((document) => [document.id, document]));
+      setAllDocuments(everyone);
+      // Syncing covers the whole account, so the banner counts everyone's documents.
+      setListed({ documents: everyone, heldCount: index.cloudHeld?.length ?? 0 });
       setNow(openedAt);
       setState({
         status: 'ready',
         items:
-          __DEV__ && found.length === 0
+          __DEV__ && everyone.length === 0
             ? demoVaultItems(openedAt, t)
-            : found.map((document) => toItem(document, t)),
+            : shown.map((document) => toItem(document, t)),
       });
+
+      // The text read off each document, for search: decrypted into memory after the list shows.
+      const texts = await readSearchTexts(shown).catch(
+        (): ReadonlyMap<string, string> => new Map(),
+      );
+      if (ticket !== latestLoad.current) return;
+      const byId = new Map(shown.map((document) => [document.id, document]));
+      setState((current) =>
+        current.status === 'ready'
+          ? {
+              status: 'ready',
+              items: current.items.map((item) => {
+                const document = byId.get(item.id);
+                const searchText = document ? searchTextOf(document, texts.get(item.id)) : undefined;
+                return searchText ? { ...item, searchText } : item;
+              }),
+            }
+          : current,
+      );
     } catch {
       if (ticket === latestLoad.current) setState({ status: 'error' });
     }
-  }, [t]);
+  }, [active, t]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
+      // Documents saved before the phone could read them are read in the background, then
+      // become searchable by their text.
+      void readUnreadDocuments()
+        .then((read) => {
+          if (read > 0) void load();
+        })
+        .catch(() => undefined);
     }, [load]),
   );
   // Read again whenever the vault changes while the tab is showing: sync's writes included.
@@ -347,6 +397,14 @@ export default function VaultRoute() {
         onSyncAction={syncAction}
         refreshing={refreshing}
         onRefresh={refresh}
+        familyBar={
+          <MemberSwitcher
+            chips={switcher.chips}
+            selected={switcher.selected}
+            onSelect={switcher.onSelect}
+            {...(switcher.onAdd ? { onAdd: switcher.onAdd } : {})}
+          />
+        }
       />
     </>
   );

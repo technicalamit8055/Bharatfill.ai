@@ -11,7 +11,7 @@
  */
 
 import { ChevronDown, LayoutGrid, List, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -35,6 +35,7 @@ import {
   type VaultItem,
   type VaultLayout,
   type VaultQuery,
+  matchedInText,
   type VaultSort,
   visibleItems,
 } from '../../lib/vault/vault-screen';
@@ -75,6 +76,8 @@ export type VaultScreenProps = {
   /** Pull to refresh: sync now and read the vault again. */
   readonly refreshing?: boolean;
   readonly onRefresh?: () => void;
+  /** The family member switcher, under the heading (`components/family/MemberSwitcher`). */
+  readonly familyBar?: ReactNode;
 };
 
 export function VaultScreen({
@@ -93,6 +96,7 @@ export function VaultScreen({
   onSyncAction,
   refreshing = false,
   onRefresh,
+  familyBar,
 }: VaultScreenProps) {
   const { t } = useTranslation();
   const { width: windowWidth } = useWindowDimensions();
@@ -138,6 +142,7 @@ export function VaultScreen({
         onMore={onMore}
       />
 
+      {familyBar}
       {syncSummary && onSyncAction ? (
         <VaultSyncBanner summary={syncSummary} busy={syncBusy} onAction={onSyncAction} />
       ) : null}
@@ -264,6 +269,7 @@ export function VaultScreen({
               onOpen={onOpenDocument}
               onToggleStar={onToggleStar}
               onMore={onDocumentActions}
+              foundInText={matchedInText(item, search)}
             />
           </View>
         )}

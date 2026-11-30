@@ -287,6 +287,102 @@ export function resolveLabel(element: Element): string | null {
   return null;
 }
 
+/** How far past a radio to read for its own caption when no `<label>` names it. */
+const RADIO_CAPTION_LIMIT = 120;
+
+/**
+ * The caption of one radio option — "पुरुष / Male" — as opposed to the question it answers.
+ *
+ * Shared with the filler so the choices the operator is shown and the ones the filler matches
+ * against are read the same way. Falls back to the text right after the radio, which is how
+ * many portals write `<input type="radio"> Male` with no label element at all.
+ */
+export function radioOptionLabel(radio: Element): string | null {
+  const id = radio.getAttribute('id');
+  const doc = radio.ownerDocument;
+  if (id && doc) {
+    const escaped = id.replace(/["\\]/g, '\\$&');
+    const text = textOf(doc.querySelector(`label[for="${escaped}"]`));
+    if (text && isMeaningfulLabel(text)) return text;
+  }
+
+  const wrapping = textOf(radio.closest('label'));
+  if (wrapping && isMeaningfulLabel(wrapping)) return wrapping;
+
+  const aria = radio.getAttribute('aria-label')?.trim();
+  if (aria) return aria;
+
+  const parts: string[] = [];
+  for (let node = radio.nextSibling; node; node = node.nextSibling) {
+    if (node.nodeType === 1) {
+      const el = node as Element;
+      if (el.tagName.toLowerCase() === 'br' || el.matches(FIELD_SELECTOR) || holdsField(el)) break;
+    }
+    parts.push(node.textContent ?? '');
+    if (parts.join(' ').length > RADIO_CAPTION_LIMIT) break;
+  }
+  const after = parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, RADIO_CAPTION_LIMIT);
+  return after && isMeaningfulLabel(after) ? after : null;
+}
+
+/**
+ * The question a radio group answers — "लिंग / Gender" — rather than any one option's caption.
+ *
+ * Read per radio, every option of a group came out as a field of its own, labelled with its own
+ * caption, so a gender question on RTPS Bihar surfaced as three "Third Gender" cards. The
+ * question is found, in order: a fieldset legend, a radiogroup's ARIA name, the table row's label
+ * cells, then the nearest text before the smallest box that holds every option.
+ */
+function resolveRadioGroupLabel(radios: readonly Element[]): string | null {
+  const first = radios[0];
+  if (!first) return null;
+  const doc = first.ownerDocument;
+
+  const fieldset = first.closest('fieldset');
+  if (fieldset && radios.every((radio) => fieldset.contains(radio))) {
+    const legend = textOf(fieldset.querySelector('legend'));
+    if (legend && isMeaningfulLabel(legend)) return legend;
+  }
+
+  const group = first.closest('[role="radiogroup"]');
+  if (group) {
+    const aria = group.getAttribute('aria-label')?.trim();
+    if (aria) return aria;
+    const labelledBy = group.getAttribute('aria-labelledby');
+    if (labelledBy && doc) {
+      const text = labelledBy
+        .split(/\s+/)
+        .map((refId) => textOf(doc.getElementById(refId)))
+        .filter(Boolean)
+        .join(' ');
+      if (text && isMeaningfulLabel(text)) return text;
+    }
+  }
+
+  const row = resolveRowContext(first);
+  if (row) return row;
+
+  let container: Element | null = first.parentElement;
+  while (container && !radios.every((radio) => container?.contains(radio))) {
+    container = container.parentElement;
+  }
+  // A lone option's wrapping <label> is its caption, not the question.
+  if (container?.tagName.toLowerCase() === 'label') container = container.parentElement;
+
+  for (let depth = 0; container && depth < 3; depth += 1) {
+    let sibling = container.previousElementSibling;
+    for (let steps = 0; sibling && steps < 3; steps += 1) {
+      if (holdsField(sibling)) return null;
+      const text = structuralTextOf(sibling);
+      if (text && text.length <= 120 && isMeaningfulLabel(text)) return text;
+      sibling = sibling.previousElementSibling;
+    }
+    container = container.parentElement;
+  }
+
+  return null;
+}
+
 /** An element's visible-ish text, minus option lists and inline code. */
 function structuralTextOf(element: Element): string | null {
   const clone = element.cloneNode(true) as Element;
@@ -690,6 +786,25 @@ export function detectFields(doc: Document, frame = 0): DetectedField[] {
   const elements = querySelectorAllDeep(doc, FIELD_SELECTOR).slice(0, MAX_FIELDS);
   const fields: DetectedField[] = [];
 
+  /*
+   * Native radios that share a name are one question. They already share a signature (it is
+   * built from the name), so they are reported once — at the first option — with every option
+   * listed, instead of as several cards that all point at the same field.
+   */
+  const radioGroups = new Map<string, Element[]>();
+  const radioGroupKey = (element: Element): string | null => {
+    if (!isInputElement(element) || inputTypeOf(element) !== 'radio') return null;
+    const name = element.getAttribute('name');
+    return name ? `${formOf.get(element) ?? -1}|${name}` : null;
+  };
+  for (const element of elements) {
+    const key = radioGroupKey(element);
+    if (!key) continue;
+    const group = radioGroups.get(key);
+    if (group) group.push(element);
+    else radioGroups.set(key, [element]);
+  }
+
   elements.forEach((element, index) => {
     const inputType = inputTypeOf(element);
 
@@ -700,7 +815,26 @@ export function detectFields(doc: Document, frame = 0): DetectedField[] {
     const role = element.getAttribute('role')?.toLowerCase();
     if (role === 'listbox' && element.closest('[role="combobox"]')) return;
 
+    const groupKey = radioGroupKey(element);
+    const radios = groupKey ? (radioGroups.get(groupKey) ?? []) : [];
+    const isRadioGroup = radios.length > 1;
+    if (isRadioGroup && radios[0] !== element) return;
+
     const formIndex = formOf.get(element) ?? -1;
+
+    const labelText = isRadioGroup
+      ? (resolveRadioGroupLabel(radios) ?? resolveLabel(element))
+      : resolveLabel(element);
+    const options: FieldOption[] | null = isRadioGroup
+      ? radios.slice(0, MAX_OPTIONS).map((radio) => {
+          const value = radio.getAttribute('value') ?? 'on';
+          return {
+            value: value.slice(0, LIMITS.option),
+            label: (radioOptionLabel(radio) ?? value).slice(0, LIMITS.option),
+          };
+        })
+      : collectOptions(element);
+    const members = isRadioGroup ? radios : [element];
 
     fields.push({
       signature: fieldSignature(element, formIndex, index, frame),
@@ -709,13 +843,15 @@ export function detectFields(doc: Document, frame = 0): DetectedField[] {
       name: clip(element.getAttribute('name'), LIMITS.name),
       id: clip(element.getAttribute('id'), LIMITS.id),
       placeholder: clip(element.getAttribute('placeholder'), LIMITS.placeholder),
-      labelText: clip(resolveLabel(element), LIMITS.label),
+      labelText: clip(labelText, LIMITS.label),
       ariaLabel: clip(element.getAttribute('aria-label'), LIMITS.label),
       nearbyText: resolveNearbyText(element),
       sectionHeading: clip(resolveSectionHeading(element), LIMITS.sectionHeading),
-      options: collectOptions(element),
-      required:
-        element.hasAttribute('required') || element.getAttribute('aria-required') === 'true',
+      options,
+      required: members.some(
+        (member) =>
+          member.hasAttribute('required') || member.getAttribute('aria-required') === 'true',
+      ),
       maxLength: (() => {
         const raw = element.getAttribute('maxlength');
         const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
@@ -724,10 +860,10 @@ export function detectFields(doc: Document, frame = 0): DetectedField[] {
       pattern: clip(element.getAttribute('pattern'), LIMITS.pattern),
       accept: clip(element.getAttribute('accept'), LIMITS.accept),
       uploadConstraints: inputType === 'file' ? resolveUploadConstraints(element) : null,
-      hasValue: hasValue(element),
+      hasValue: members.some(hasValue),
       visible:
-        isElementVisible(element) || (inputType === 'file' && hasVisibleFileTrigger(element)),
-      disabled: element.hasAttribute('disabled'),
+        members.some(isElementVisible) || (inputType === 'file' && hasVisibleFileTrigger(element)),
+      disabled: members.every((member) => member.hasAttribute('disabled')),
       readOnly: element.hasAttribute('readonly'),
       frame,
       order: fields.length,

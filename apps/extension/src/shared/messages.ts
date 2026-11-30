@@ -230,6 +230,19 @@ export const messageSchema = z.discriminatedUnion('type', [
     includeScreenshot: z.boolean().default(false),
   }),
 
+  /**
+   * side panel → background → server. The operator maps one box the engine did not recognise
+   * (or got wrong) to a customer field. Saved as the centre's override; with `share`, the
+   * portal's side of it — never a value — goes to Bharatfill for review (FORM_ENGINE.md §6c).
+   * The box is named by signature; the worker supplies its metadata from this tab's detection.
+   */
+  z.object({
+    type: z.literal('TEACH_FIELD'),
+    signature: z.string().min(1).max(200),
+    customerField: z.string().regex(/^customer\./).max(120),
+    share: z.boolean(),
+  }),
+
   z.object({ type: z.literal('CREATE_APPLICATION'), title: z.string().max(160) }),
 
   /** Saves a prepared file to disk, for a portal whose upload box cannot be attached to. */
@@ -322,6 +335,12 @@ export type PortalLoginStatus = {
   credential: { loginIdHint: string; hasPassword: boolean } | null;
 };
 
+/**
+ * Messages only an extension page (the side panel) may send. A content script runs inside a
+ * portal page, and nothing a page can influence may write a centre's mapping overrides.
+ */
+export const PANEL_ONLY_MESSAGE_TYPES: ReadonlySet<string> = new Set(['TEACH_FIELD']);
+
 export type Message = z.infer<typeof messageSchema>;
 export type MessageType = Message['type'];
 
@@ -338,6 +357,8 @@ export function parseMessage(raw: unknown, sender?: chrome.runtime.MessageSender
   if (sender && sender.id !== chrome.runtime.id) return null;
   const parsed = messageSchema.safeParse(raw);
   if (!parsed.success) return null;
+  // A content script runs in a tab; mapping overrides are written from the side panel alone.
+  if (PANEL_ONLY_MESSAGE_TYPES.has(parsed.data.type) && sender?.tab) return null;
   return parsed.data;
 }
 

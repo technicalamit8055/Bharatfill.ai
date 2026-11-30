@@ -28,6 +28,8 @@ export type DocumentCardProps = {
   readonly onOpen: (item: VaultItem) => void;
   readonly onToggleStar: (item: VaultItem) => void;
   readonly onMore: (item: VaultItem) => void;
+  /** The search found this document by the text printed on it, not its name or tags. */
+  readonly foundInText?: boolean;
 };
 
 export function DocumentCard({
@@ -37,6 +39,7 @@ export function DocumentCard({
   onOpen,
   onToggleStar,
   onMore,
+  foundInText = false,
 }: DocumentCardProps) {
   const { t } = useTranslation();
   const meta = metaLine(item, t);
@@ -68,6 +71,11 @@ export function DocumentCard({
           <Text numberOfLines={1} style={[styles.meta, grid && styles.gridMeta]}>
             {meta}
           </Text>
+          {foundInText ? (
+            <Text numberOfLines={1} style={styles.foundInText}>
+              {t('reading.foundInText')}
+            </Text>
+          ) : null}
           <Tags item={item} />
           {item.syncBadge ? <SyncMark badge={item.syncBadge} /> : null}
         </View>
@@ -233,6 +241,12 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 19,
     color: palette.textMuted,
+  },
+  foundInText: {
+    marginTop: 2,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: palette.brandBlue,
   },
   gridMeta: {
     fontSize: 12.5,

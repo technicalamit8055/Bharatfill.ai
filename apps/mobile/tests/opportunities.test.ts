@@ -269,11 +269,17 @@ describe('lock-screen text', () => {
         );
       }
     }
-    for (const part of ['title', 'body']) {
-      const template = t(`saveDocument.notification.${part}`);
-      expect([...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1])).toEqual(
-        part === 'body' ? ['date'] : [],
-      );
+    // Document reminders: the day only, and for a family member their relation ("Papa"), never
+    // the document's name or type.
+    const placeholders = (key: string) => {
+      const template = t(key);
+      expect(template).not.toBe(key);
+      return [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    };
+    for (const meaning of ['expires', 'due']) {
+      expect(placeholders(`saveDocument.notification.title.${meaning}`)).toEqual([]);
+      expect(placeholders(`saveDocument.notification.${meaning}`)).toEqual(['when', 'date']);
+      expect(placeholders(`family.notification.${meaning}`)).toEqual(['relation', 'when', 'date']);
     }
   });
 });

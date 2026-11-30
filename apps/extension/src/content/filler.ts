@@ -14,6 +14,7 @@
 
 import { classifyField, isPasswordField, isSubmitControl } from '@assistigo/form-engine/safety';
 import { fileMatchesAccept } from '@assistigo/form-engine/documents';
+import { choiceCandidates, isSameChoice } from '@assistigo/form-engine/choice-aliases';
 import type {
   FileFillInstruction,
   FillAction,
@@ -28,6 +29,7 @@ import {
   isInputElement,
   isSelectElement,
   isTextAreaElement,
+  radioOptionLabel,
 } from './detector';
 
 export const DEPENDENT_WAIT_MS = 3000;
@@ -83,6 +85,10 @@ function findOption(select: HTMLSelectElement, value: string): HTMLOptionElement
     options.find((option) => option.value === value) ??
     options.find((option) => normalise(option.value) === wanted) ??
     options.find((option) => normalise(option.text) === wanted) ??
+    // "पुरुष / Male" or a Hindi-only "पुरुष" for "Male" — exact words only, before any loose pass.
+    options.find(
+      (option) => isSameChoice(option.value, wanted) || isSameChoice(option.text, wanted),
+    ) ??
     options.find((option) => normalise(option.text).startsWith(wanted)) ??
     options.find((option) => wanted.length > 3 && normalise(option.text).includes(wanted)) ??
     null
@@ -104,9 +110,22 @@ function choiceTexts(element: Element): string[] {
 function matchesChoice(element: Element, wanted: string): boolean {
   return choiceTexts(element).some((text) => {
     const candidate = normalise(text);
-    if (candidate === wanted) return true;
+    if (candidate === wanted || isSameChoice(text, wanted)) return true;
     return wanted.length > 2 && candidate.startsWith(wanted);
   });
+}
+
+/**
+ * Whether a native radio stands for `wanted`, by its value or its caption.
+ *
+ * Portal captions are often bilingual — "पुरुष / Male" — so each side of a slash is also tried
+ * on its own. `loose` adds the prefix pass; callers try every radio strictly first.
+ */
+function radioMatches(radio: HTMLInputElement, wanted: string, loose: boolean): boolean {
+  const texts = [radio.value, radioOptionLabel(radio) ?? ''];
+  if (texts.some((text) => isSameChoice(text, wanted))) return true;
+  if (!loose || wanted.length <= 2) return false;
+  return texts.flatMap(choiceCandidates).some((candidate) => candidate.startsWith(wanted));
 }
 
 /**
@@ -417,39 +436,29 @@ function fillCheckable(element: HTMLElement, value: string): FillResult['action'
 
   // Radio button handling
   if (isInputElement(element) && element.type === 'radio') {
-    const matchesValue = normalise(element.value) === wanted;
-    const label = element.labels?.[0]?.textContent ?? '';
-    const matchesLabel =
-      normalise(label) === wanted || (wanted.length > 2 && normalise(label).startsWith(wanted));
-
-    if (matchesValue || matchesLabel) {
-      if (!element.checked) element.click();
-      return element.checked ? 'filled' : 'failed';
-    }
-
-    // Search inside parent form or document for matching radio button in group
+    /*
+     * The value decides which option of the group to check, never "the one the mapper pointed
+     * at" — the whole group shares one signature. Exact matches win over prefix matches across
+     * the group, so "Male" can never land on "Female".
+     */
     const name = element.getAttribute('name');
-    if (name) {
-      const group = Array.from(
-        (element.form ?? element.ownerDocument).querySelectorAll(`input[type="radio"][name="${name}"]`),
-      ) as HTMLInputElement[];
+    const group = name
+      ? (Array.from((element.form ?? element.ownerDocument).querySelectorAll('input')).filter(
+          (radio) =>
+            radio.type === 'radio' &&
+            radio.getAttribute('name') === name &&
+            radio.form === element.form,
+        ) as HTMLInputElement[])
+      : [element];
+    const candidates = group.length > 0 ? group : [element];
 
-      const match = group.find((radio) => {
-        const valMatch = normalise(radio.value) === wanted;
-        const lblText = radio.labels?.[0]?.textContent ?? '';
-        const lblMatch =
-          normalise(lblText) === wanted ||
-          (wanted.length > 2 && normalise(lblText).startsWith(wanted));
-        return valMatch || lblMatch;
-      });
+    const match =
+      candidates.find((radio) => radioMatches(radio, wanted, false)) ??
+      candidates.find((radio) => radioMatches(radio, wanted, true));
+    if (!match || isUnsafeClickTarget(match)) return 'skipped';
 
-      if (match) {
-        if (!match.checked) match.click();
-        return match.checked ? 'filled' : 'failed';
-      }
-    }
-
-    return 'skipped';
+    if (!match.checked) match.click();
+    return match.checked ? 'filled' : 'failed';
   }
 
   if (role === 'radio') {

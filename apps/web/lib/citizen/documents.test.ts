@@ -123,6 +123,19 @@ describe('upload', () => {
     expect(tables.citizen_vault_documents?.[0]?.sha256).toBe(sha);
   });
 
+  it('tells the phone when no centre can use the file yet, and once one can', async () => {
+    const { document } = await createUploadIntent(context, INTENT);
+    expect(document.shareState).toBe('pending');
+    expect(document.shareProblem).toBeNull();
+
+    const row = tables.citizen_vault_documents![0]!;
+    row.status = 'ready';
+    row.share_state = 'shared';
+    const listed = (await listVaultDocuments(context)).documents[0];
+    expect(listed?.shareState).toBe('shared');
+    expect(listed?.shareProblem).toBeNull();
+  });
+
   it('removes both row and bytes when the upload does not match', async () => {
     const { document } = await createUploadIntent(context, INTENT);
     const path = `citizen/${CITIZEN}/${document.id}`;
