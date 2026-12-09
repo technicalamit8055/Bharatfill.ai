@@ -127,6 +127,52 @@ export async function verifyPhoneOtp(
   return session ? { ok: true, value: session } : { ok: false, reason: 'unavailable' };
 }
 
+/**
+ * Swaps the Firebase ID token from a phone sign-in for this app's Supabase session
+ * (`POST /api/citizen/auth/firebase`, docs/VAULT_BRIDGE_DESIGN.md D9). The server proves the
+ * token with Google, then signs in the citizen account for that number; the session it returns
+ * is refreshed against Supabase like any other.
+ */
+export async function exchangeFirebaseIdToken(
+  config: CloudConfig,
+  idToken: string,
+  fetchImpl: FetchLike = fetch,
+  now: () => number = Date.now,
+): Promise<AuthResult<CloudSession>> {
+  let response: Response;
+  try {
+    response = await fetchImpl(`${config.apiUrl}/api/citizen/auth/firebase`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+  // 401: the token did not prove a fresh +91 phone sign-in. 404: the number belongs to an
+  // account that is not a citizen's. Either way this number cannot sign in here.
+  if (!response.ok) return { ok: false, reason: failureFor(response.status, 'rejected') };
+
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const parsed = sessionResponse.safeParse((json as { data?: unknown } | null)?.data);
+  if (!parsed.success) return { ok: false, reason: 'unavailable' };
+  const { access_token, refresh_token, expires_in, expires_at, user } = parsed.data;
+  return {
+    ok: true,
+    value: {
+      userId: user.id,
+      accessToken: access_token,
+      refreshToken: refresh_token,
+      expiresAt: expires_at ?? Math.floor(now() / 1000) + expires_in,
+    },
+  };
+}
+
 export async function refreshCloudSession(
   config: CloudConfig,
   refreshToken: string,

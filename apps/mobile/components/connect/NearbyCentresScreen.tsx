@@ -21,7 +21,6 @@ import {
   MapPin,
   SearchX,
   SlidersHorizontal,
-  Store,
   X,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
@@ -55,8 +54,9 @@ import {
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 import { CONTENT_MAX_WIDTH, PAGE_PADDING } from '../home/layout';
 import { OptionSheet } from '../registration/OptionSheet';
-import { CentreMap } from './CentreMap';
+import { CentreMapView } from './GoogleCentreMap';
 import { NearbyCentreCard } from './NearbyCentreCard';
+import { NearbyStatusPanel } from './NearbyStatusPanel';
 import { connectPalette as palette } from './palette';
 
 const BUTTON_SIZE = 48;
@@ -79,6 +79,8 @@ export type NearbyCentresScreenProps = {
   readonly onBack: () => void;
   readonly onHelp: () => void;
   readonly onUseLocation: () => void;
+  /** Opens the phone's settings for this app, where location can be allowed again. */
+  readonly onOpenSettings: () => void;
   readonly onToggleBookmark: (centre: NearbyCentre) => void;
   readonly onOpenCentre: (centre: NearbyCentre) => void;
   readonly onDirections: (centre: NearbyCentre) => void;
@@ -94,6 +96,7 @@ export function NearbyCentresScreen({
   onBack,
   onHelp,
   onUseLocation,
+  onOpenSettings,
   onToggleBookmark,
   onOpenCentre,
   onDirections,
@@ -162,8 +165,11 @@ export function NearbyCentresScreen({
         <ScrollView contentContainerStyle={[styles.content, styles.unavailable]}>
           {header}
           <View style={styles.emptyCard}>
-            <Store color={palette.textMuted} size={28} strokeWidth={2} />
-            <Text style={styles.emptyText}>{t('connect.nearby.unavailable')}</Text>
+            <NearbyStatusPanel
+              nearby={nearby}
+              onUseLocation={onUseLocation}
+              onOpenSettings={onOpenSettings}
+            />
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -245,15 +251,20 @@ export function NearbyCentresScreen({
       </ScrollView>
 
       {visible.length > 0 ? (
-        <CentreMap
+        <CentreMapView
           width={contentWidth}
           height={view === 'map' ? Math.round(contentWidth * 1.15) : Math.round(contentWidth * 0.6)}
           origin={nearby.area.origin}
+          here={nearby.here}
           centres={visible}
           selectedId={selected?.id ?? null}
           onSelectCentre={select}
           onUseLocation={onUseLocation}
         />
+      ) : null}
+
+      {centres.some((centre) => centre.source === 'google') ? (
+        <Text style={styles.attribution}>{t('connect.finder.attribution')}</Text>
       ) : null}
 
       <View style={styles.toggle} accessibilityRole="tablist">
@@ -416,6 +427,12 @@ const styles = StyleSheet.create({
   },
   unavailable: {
     gap: 16,
+  },
+  attribution: {
+    marginTop: 6,
+    fontSize: 12,
+    color: palette.textMuted,
+    textAlign: 'right',
   },
   pressed: {
     opacity: 0.6,

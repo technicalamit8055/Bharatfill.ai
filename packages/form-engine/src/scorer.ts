@@ -148,6 +148,29 @@ function bestSignal(
   return null;
 }
 
+/**
+ * Length of the longest synonym found in the field's own label — a tie-break only.
+ *
+ * Hindi labels nest: "ग्राम/मोहल्ला" contains both the village compound "ग्राम मोहल्ला" and the
+ * street word "मोहल्ला". When two entries score the same, the one that matched more of the label
+ * is the more specific reading — the same longest-match rule adapters use (adapters.ts).
+ */
+function specificity(entry: DictionaryEntry, label: string): number {
+  if (!label) return 0;
+  const labelTokens = tokenSet(label);
+  let longest = 0;
+  for (const synonym of entry.synonyms) {
+    const normalised = normalizeLabel(synonym);
+    if (!normalised) continue;
+    const tokens = [...tokenSet(normalised)];
+    const found =
+      label.includes(normalised) ||
+      (tokens.length > 0 && tokens.every((token) => labelTokens.has(token)));
+    if (found) longest = Math.max(longest, normalised.length);
+  }
+  return longest;
+}
+
 function inputTypeCompatible(entry: DictionaryEntry, field: DetectedField): boolean {
   if (!entry.inputTypes || entry.inputTypes.length === 0) return true;
   const actual = field.inputType.toLowerCase();
@@ -164,7 +187,7 @@ export function scoreField(
   dictionary: readonly DictionaryEntry[] = MAPPING_DICTIONARY,
 ): ScoredCandidate[] {
   const texts = fieldTexts(field);
-  const candidates: ScoredCandidate[] = [];
+  const candidates: (ScoredCandidate & { specificity: number })[] = [];
 
   for (const entry of dictionary) {
     if (isRejected(entry, texts)) continue;
@@ -179,11 +202,12 @@ export function scoreField(
       customerField: entry.customerField,
       score: Number(score.toFixed(3)),
       signal,
+      specificity: specificity(entry, texts.label),
       ...(entry.transform ? { transform: entry.transform } : {}),
     });
   }
 
-  candidates.sort((a, b) => b.score - a.score);
+  candidates.sort((a, b) => b.score - a.score || b.specificity - a.specificity);
 
   /*
    * Two candidates tied at the top means the field's naming genuinely does not distinguish
@@ -193,10 +217,11 @@ export function scoreField(
    */
   const [first, second] = candidates;
   if (first && second && Math.abs(first.score - second.score) < 0.001) {
+    // Ordered by specificity above, but still a tie: the operator confirms it.
     first.score = Number(Math.min(first.score, 0.65).toFixed(3));
   }
 
-  return candidates;
+  return candidates.map(({ specificity: _specificity, ...candidate }) => candidate);
 }
 
 export function bestMatch(

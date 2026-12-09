@@ -17,15 +17,18 @@ const ROWS_WITH_SUBTITLES = PROFILE_MENU_ITEMS.filter(
 );
 
 /**
- * Everything the route can say is not live yet: every row but Language, About, Notifications and
- * Family (which is on the phone, so always there), and more.
+ * Everything the route can say is not live yet: every row but Language, About, Notifications,
+ * Help and Family (which is on the phone, so always there), and more.
  */
 const UNAVAILABLE_REASONS = [
   ...PROFILE_MENU_ITEMS.filter(
     (item) =>
-      item !== 'language' && item !== 'about' && item !== 'notifications' && item !== 'family',
+      item !== 'language' &&
+      item !== 'about' &&
+      item !== 'notifications' &&
+      item !== 'family' &&
+      item !== 'help',
   ),
-  'settings',
   'photo',
   'plan',
   'logout',
@@ -54,6 +57,14 @@ const RENDERED_KEYS = [
   'profile.appearance.dark',
   'profile.logout',
   ...UNAVAILABLE_REASONS.map((reason) => `profile.unavailable.${reason}`),
+  // Help & Support and the settings gear.
+  'profile.help.title',
+  'profile.help.body',
+  'profile.help.email',
+  'profile.help.privacy',
+  'profile.help.subject',
+  'profile.settingsFailed',
+  'common.errorTitle',
   'app.name',
   'app.tagline',
   'common.comingSoon',

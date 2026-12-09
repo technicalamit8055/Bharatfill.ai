@@ -118,7 +118,11 @@ content script:
   captcha image/iframe. Result: **skip, never read**.
 - `isOtpField(f)` — otp / one time password / verification code / ओटीपी. Result: **skip**.
 - `isPaymentField(f)` — card number, cvv, expiry, upi id, netbanking credentials. Result:
-  **never filled in MVP**.
+  **never filled in MVP**. Government identity cards are not payment cards: the whole phrase
+  "Ration / Aadhaar / Job / Voter / e-Shram / Ayushman Card Number" (and the Hindi राशन कार्ड
+  संख्या etc.) is removed before the markers run, so those boxes fill. Only the whole phrase is
+  removed, so any other payment signal in the same box ("Debit card", "CVV", a bare "Card
+  Number", "Kisan Credit Card") still skips it. Bank and payment card words never go in that list.
 - `isSubmitControl(el)` — `type=submit` / `image` / `reset`, any `<button>` without an explicit
   `type="button"` (it submits by default), or text/name/id matching submit / proceed / pay /
   confirm / final (English and Hindi). Result: **never clicked**.
@@ -515,6 +519,41 @@ Code: `ai-mapping.ts` (pure: candidates, request, prompt, parser), `mapper.ts` s
 - **Correcting it.** AI rows have **Wrong field?** (§6c), which saves an override (priority 2, so it
   wins next time) and can be shared for review like any other taught mapping.
 - **Audit.** `fill_session.started` metadata carries counts only: asked, cached, suggested, status.
+
+## 6e. Bihar launch coverage (generic path)
+
+Bihar is the launch state. Only RTPS (`bihar-rtps-serviceonline`) has an adapter; every other
+popular Bihar form runs on the generic path (dictionary → teaching → AI), so that path carries
+the Bihar vocabulary. Adapters are still written only from live labels (§6c); nothing here
+guesses a portal's markup. Fixtures: `bihar-forms.test.ts`.
+
+- **Coverage list.** `PORTAL_TARGETS` lists the Bihar portals CSC operators file most —
+  BPSC, BSSC, CSBC, BPSSC, BCECE Board, BSEB, OFSS, Post-Matric Scholarship, Medhasoft / e-Kalyan,
+  7 Nishchay (Student Credit Card, Swayam Sahayata Bhatta, KYP), SSPMIS pensions, ration card
+  (RCMS), DBT Agriculture, Udyami, BOCW, Bihar Bhumi — plus PM-Kisan, e-Shram and CRS. Hosts
+  other than RTPS are unverified, and a test keeps them so.
+- **Dictionary.** Bihar wording: लाभुक / आवेदिका / प्रार्थी (applicant), पिता/पति, कोटि (category),
+  प्रखण्ड, टोला, गांव, जिले, थाना, जन्मतिथि, मो. नं., खाताधारी. New entries for ration card,
+  driving licence, passport, bank account holder, guardian relation and age. Guards: a Bihar
+  Board **roll code** never takes the roll number, a **monthly** income box never takes the annual
+  income, an **Aadhaar-linked mobile** box is not the Aadhaar number, "passport size photo" is not
+  a passport number, head-of-family (मुखिया) and account-holder boxes never take the applicant's
+  name, and Hindi place and institution words ("गांव का नाम") are not a person's name.
+- **Permanent address.** Each current-address entry without a hand-written permanent twin gets
+  one derived (`withPermanentAddress`): "permanent" / स्थायी / स्थाई plus the same synonyms, and
+  current entries reject those words. A bare box under a "Permanent Address" / स्थायी पता heading
+  is moved to the permanent block by the mapper (`placeAddressByHeading`), capped at 0.89 so it is
+  reviewed; a box whose own text says present, or a heading naming both blocks, stays current.
+- **Ties.** Equal dictionary scores are ordered by the longer matched synonym ("ग्राम/मोहल्ला" is
+  the village compound, not the street word), and the winner is still demoted into review.
+- **Option lists** (`choice-aliases.ts`, `places-bihar.ts`). Hindi category (सामान्य, अनारक्षित,
+  अनुसूचित जाति…), marital status, religion, relation, बिहार, and all 38 districts with their
+  common spellings; "Saran (Chapra)" style bracketed captions are split. **OBC is never matched to
+  Bihar's BC or EBC** — the profile cannot say which, so that box is left for the operator.
+
+Known gap: the profile's category has no BC / EBC value (DB check constraint, migration 0003),
+so Bihar state-form category boxes are always picked by hand. Adding it is a schema and
+scheme-eligibility change, not done here.
 
 ## 7. Transforms
 

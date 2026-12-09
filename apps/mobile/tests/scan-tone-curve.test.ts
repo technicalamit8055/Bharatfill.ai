@@ -83,15 +83,25 @@ describe('levelsCurve', () => {
 });
 
 describe('chromaCurve', () => {
-  const curve = chromaCurve(6, 1.2);
+  const curve = chromaCurve(6, 1.1);
 
-  it('snaps faint tints to neutral grey', () => {
-    for (let i = 122; i <= 134; i += 1) expect(curve[i]).toBe(128);
+  it('turns sensor noise on paper and black text neutral grey', () => {
+    for (let i = 126; i <= 130; i += 1) expect(curve[i]).toBe(128);
   });
 
-  it('keeps real colour on the same side of neutral, a little stronger', () => {
-    expect(curve[168]).toBeGreaterThan(160);
-    expect(curve[88]).toBeLessThan(96);
+  it('keeps most of a pale seal’s or watermark’s tint instead of greying it', () => {
+    // Five and eight levels off neutral: pale blue and pale pink print.
+    expect(curve[133] as number).toBeGreaterThanOrEqual(131);
+    expect(curve[120] as number).toBeLessThanOrEqual(119);
+  });
+
+  it('never pulls real colour towards grey, so skin and stamps stay natural', () => {
+    for (const offset of [12, 20, 40, 80]) {
+      expect((curve[128 + offset] as number) - 128).toBeGreaterThanOrEqual(offset);
+      expect(128 - (curve[128 - offset] as number)).toBeGreaterThanOrEqual(offset);
+      // Only a little stronger.
+      expect((curve[128 + offset] as number) - 128).toBeLessThanOrEqual(Math.ceil(offset * 1.1));
+    }
   });
 
   it('stays in range and never reverses', () => {

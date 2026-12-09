@@ -444,6 +444,23 @@ describe('portal targets', () => {
     expect(portalTargetForOrigin('https://ssc.gov.in')?.code).toBe('ssc');
   });
 
+  it('lists the Bihar launch portals', () => {
+    expect(portalTargetForOrigin('https://pmsonline.bih.nic.in')?.code).toBe('bihar-pms');
+    expect(portalTargetForOrigin('https://sspmis.bihar.gov.in')?.code).toBe('bihar-sspmis');
+    expect(portalTargetForOrigin('https://onlinebpsc.bihar.gov.in')?.code).toBe('bihar-bpsc');
+    expect(portalTargetForOrigin('https://csbc.bihar.gov.in')?.code).toBe('bihar-csbc');
+    expect(portalTargetForOrigin('https://secondary.biharboardonline.com')?.code).toBe(
+      'bihar-bseb',
+    );
+    expect(portalTargetForOrigin('https://pmkisan.gov.in')?.code).toBe('pm-kisan');
+    const bihar = PORTAL_TARGETS.filter((target) => target.region === 'Bihar');
+    expect(bihar.length).toBeGreaterThanOrEqual(15);
+    // Only RTPS has been checked against a live session; nothing else may claim it.
+    expect(bihar.filter((target) => target.hostsVerified).map((target) => target.code)).toEqual([
+      'bihar-rtps',
+    ]);
+  });
+
   it('does not match a look-alike host', () => {
     expect(portalTargetForOrigin('https://ntaonline.in.example.test')).toBeNull();
     expect(portalTargetForOrigin('https://fake-scholarships.gov.in')).toBeNull();

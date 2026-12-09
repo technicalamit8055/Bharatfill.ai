@@ -312,6 +312,20 @@ sample content (`components/*/demo.ts(x)`), which is not listed as built below.
   searched again; they start on the Original filter. Without Play services, on iOS, or if the
   scanner will not open, the in-app camera is used. ID cards and signatures use Google's scanner
   too. A passport photo uses the phone's camera app or gallery, never a page scanner.
+* **Built (not yet checked on a phone):** curled-page flattening and finger removal for ordinary
+  document pages (`apps/mobile/lib/scan/`; §3 items 2 and 3), on-device OpenCV and plain
+  geometry rather than a neural mesh, with no new screen or setting. In-app camera and gallery
+  photos: a page whose sides bow (an open book, a rolled certificate) is found by its curved
+  edges, each edge is traced, and the page is flattened in 48 strips between them, its width
+  measured round the curve with the phone's camera model, so the squeeze near a book's spine is
+  undone too (`page-curves.ts`, `curl-strips.ts`). A page without traceable bowed edges —
+  including Google's scanner's pages, which it crops but does not unbend — is straightened from
+  its text lines; a slant is kept, and a page whose lines already run straight is left alone
+  (`text-lines.ts`). Fingers and thumbs on the page's edge are painted out with the paper around
+  them, for light to dark skin; a passport photo, red stamp or border printed on the page is
+  left (`finger-mask.ts`). Which page gets which is `page-cleanup.ts`: not ID cards, passport
+  photos, signatures or PDF pages. Measured on rendered test pages only; nothing is stored or
+  sent.
 * **Built (not yet checked on a phone):** document checklist (`apps/mobile/lib/checklist`). Home
   shows the everyday documents (Aadhaar, photo, signature, 10th marksheet, PAN) ticked against
   the vault; `/checklist` adds education, state certificates and voter ID; `/form-checklist`
@@ -421,6 +435,32 @@ sample content (`components/*/demo.ts(x)`), which is not listed as built below.
   reference readers (UIDAI's specification PDF is no longer online): to confirm on a real
   e-Aadhaar before release.
 
+* **Built (product owner request, 2026-12-03; not yet checked on a phone):** "Share →
+  Bharatfill" (Android). PDFs, JPEGs and PNGs shared from WhatsApp, Gmail, Files or the gallery
+  open Upload with those files (`modules/share-intake`, `lib/scan/share-intake.ts`,
+  `lib/scan/use-share-intake.ts`); they then go through the same steps as picked files (password
+  PDFs, e-Aadhaar, page limit, one report at the end). The native side takes only another app's
+  `content://` files — never a `file://` path or this app's own provider, so a share cannot pass
+  off the vault's private files — copies at most 24 files of up to 25 MB each into the cache
+  under random names, and forgets the share once taken. Nothing happens before onboarding ends
+  or while the app is locked; a scan in progress is kept unless the citizen chooses to discard
+  it. The share filters reach MainActivity through the module's manifest (manifest merger), so
+  `expo prebuild` cannot drop them.
+* **Built (product owner request, 2026-12-03; not yet checked on a phone):** Safe Share
+  (Android), Document Details → More (`app/safe-share.tsx`, `lib/vault/safe-share.ts`,
+  `lib/vault/safe-share-render.ts`). Shares a copy stamped diagonally with what it is for ("Only
+  for SIM card · 03-12-2026": SIM card, bank KYC, rent agreement, job application, hotel check-in,
+  school admission, or the citizen's own words, up to 40 characters) and a "Shared safely with
+  Bharatfill" band under each page. Where the phone's text reader finds an Aadhaar number or
+  16-digit VID, a switch (on by default) covers all but its last four digits, as UIDAI's masked
+  Aadhaar does; the cover is placed from the reader's line box, so the screen always shows a
+  preview and never claims a number was hidden when none was found. Each page is printed to a
+  PDF and drawn straight back into a JPEG, so the stamp and cover are part of the picture and
+  cannot be lifted off; one page shares as a JPEG, several as one PDF. On the phone only; the
+  purpose and the found positions live in screen state, and the copy is deleted when the share
+  sheet closes. Not covered: the pre-2019 XML QR on old Aadhaar prints, which holds the full
+  number.
+
 ### Phase 2 — partly built, switched off by default
 Designed in `docs/VAULT_BRIDGE_DESIGN.md`, which replaces §5's schema (migration 0038).
 Everything below runs only in builds that set the three `EXPO_PUBLIC_*` cloud values; without
@@ -474,17 +514,18 @@ them the app is offline-only and nothing leaves the phone.
   lock-screen text, reboot, and cancellation on Log out.
 
 ### Other features in the spec, not built
-Dewarping of curled pages; finger removal in the in-app camera (Google's scanner does its own);
-offering on-device details into the citizen's profile.
+Offering on-device details into the citizen's profile. Crumpled paper (creases in both
+directions) is not flattened: the curl flattening handles a page bent one way, as a book or a
+roll is.
 
 ### Deviations from this spec
 * **Uploaded PDFs are kept as page images**, like scans, so the vault viewer, portal-size export
   and crop work on them unchanged. The original PDF file is not kept: its text layer and any
   digital signature (an e-Aadhaar's) are lost, so an export is a copy of the pages, not the
   signed original. Keeping the original file alongside is a possible follow-up.
-* **Name:** the app ships as **Bharatfill** (`app.json`, `app.name`); the splash, onboarding and
-  sign-in artwork spell the wordmark **BharatDoc**, which is also the name used in
-  `docs/SCANNER_VFLAT_QUALITY_PLAN.md`.
+* **Name:** the app ships as **BharatDoc** (`app.json`, `app.name`; product owner, 2026-12-06),
+  matching the splash, onboarding and sign-in wordmark. Bharatfill stays the company and operator
+  product name; package `ai.bharatfill.citizen` and scheme `bharatfill` are unchanged.
 * **Scanner engine:** the ML Kit Document Scanner for ordinary document scans on Android phones
   with Google Play services; everywhere else — iOS, phones without Play services, and the ID
   card, photo and signature presets — the in-app camera (`react-native-vision-camera`) with
@@ -499,9 +540,21 @@ offering on-device details into the citizen's profile.
 * **Local storage:** encrypted files plus an encrypted, Zod-validated JSON index, not SQLite /
   WatermelonDB. Styling uses React Native `StyleSheet` with theme tokens, not NativeWind.
 * **Added beyond §3:** local expiry reminders (an on-device notification before a document's
-  expiry date; no server) and a Connect tab with a nearby-CSC finder and centre details. The
-  finder has no centre directory or location access yet, so release builds show no centres; its
-  directions, calling and Connect & Share actions are not built.
+  expiry date; no server) and a Connect tab with a nearby-CSC finder and centre details.
+* **Built (product owner request, 2026-12-09; not yet run on a phone):** live nearby-CSC finder.
+  On "Use my current location" the phone reads its position once (foreground only; background
+  location is blocked), rounds it to a 0.01° grid (about 1.1 km) and sends only that to
+  `GET /api/citizen/centres/nearby` (public, no token). The dashboard asks Google Places API (New)
+  Text Search with a server-only key, caches each grid square for an hour, rate-limits callers
+  and never logs the point. Listings (name, address, coordinates, listed phone, opening hours)
+  show on a Google map (Android, Maps SDK key at build time) or the illustrated map without one;
+  distances are measured on the phone. Directions open Google Maps; Call confirms, then opens the
+  dialler; a service shows what to bring; "Notify me" schedules one local notification for the
+  next opening; Connect explains the number-and-approve flow (§3 Feature 3) and links to Cyber
+  cafe access and the vault. Listings are not marked verified and list no services.
+  **Privacy (needs product-owner sign-off before release):** the rounded location reaches our
+  server and Google, and the map provider learns roughly where the citizen looks; the privacy
+  policy and Play data-safety form ("Approximate location", shared with Google) must say so.
 * **Added beyond §3 — family profiles (needs product-owner and legal review):** the citizen
   stores other people's documents, including adults'. These stay on the phone because the cloud
   vault, share codes and centre approvals all belong to one signed-in citizen, so a synced Papa's

@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!--
+    "Share → Bharatfill" from WhatsApp, Gmail, Files or the gallery. The manifest merger folds
+    these filters into the app's own MainActivity (same fully qualified name, from app.json's
+    android.package), so the generated android/ project needs no edit and `expo prebuild` cannot
+    lose them. Only the types Upload can read: PDFs, JPEGs and PNGs. A mixed gallery pick arrives
+    as image/*, which these filters match.
+  -->
+  <application>
+    <activity android:name="ai.bharatfill.citizen.MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/pdf" />
+        <data android:mimeType="image/jpeg" />
+        <data android:mimeType="image/png" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/pdf" />
+        <data android:mimeType="image/jpeg" />
+        <data android:mimeType="image/png" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

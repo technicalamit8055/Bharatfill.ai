@@ -186,10 +186,27 @@ const PAYMENT_AUTOCOMPLETE = [
   'cc-type',
 ] as const;
 
+/*
+ * Government identity cards whose number is not a payment credential. "Ration Card Number",
+ * "Aadhaar Card Number" and the MGNREGA "Job Card Number" sit on nearly every Bihar welfare form,
+ * and the bare `card number` marker skipped every one of them as a payment field.
+ *
+ * Only the whole phrase is removed before the markers run, so the carve-out cannot hide a real
+ * payment signal: a box that also says "debit card", "CVV" or a bare "Card Number" elsewhere in
+ * its text is still classed as payment. Never add a word that names a bank or payment card here
+ * ("kisan credit card", "rupay") — those numbers are payment credentials.
+ */
+const ID_CARD_WORDS =
+  'ration|aadhaar|aadhar|job|voter|epic|bpl|apl|antyodaya|ayushman|abha|e ?shram|shram|labour|labor';
+const ID_CARD_NUMBER = new RegExp(`\\b(?:${ID_CARD_WORDS}) ?card ?(?:number|no)\\b`, 'g');
+const ID_CARD_NUMBER_HI =
+  /(?:राशन|आधार|जॉब|जाब|मतदाता|वोटर|बीपीएल|अंत्योदय|आयुष्मान|ई श्रम|श्रम|लेबर)\s*कार्ड\s*(?:नंबर|नम्बर|संख्या)/g;
+
 export function isPaymentField(field: ClassifiableField): boolean {
   const autocomplete = (field.autocomplete ?? '').toLowerCase();
   if (PAYMENT_AUTOCOMPLETE.some((token) => autocomplete.includes(token))) return true;
-  return matchesAny(haystack(field), PAYMENT_MARKERS);
+  const text = haystack(field).replace(ID_CARD_NUMBER, ' ').replace(ID_CARD_NUMBER_HI, ' ');
+  return matchesAny(text, PAYMENT_MARKERS);
 }
 
 // ---------------------------------------------------------------------------

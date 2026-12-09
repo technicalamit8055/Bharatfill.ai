@@ -61,7 +61,11 @@ export default defineConfig({
           name: 'unit',
           globals: true,
           environment: 'node',
-          include: ['packages/*/src/**/*.test.ts', 'apps/web/lib/**/*.test.ts'],
+          include: [
+            'packages/*/src/**/*.test.ts',
+            'apps/web/lib/**/*.test.ts',
+            'scripts/**/*.test.ts',
+          ],
         },
       },
       {

@@ -91,17 +91,22 @@ export function levelsCurve({ black, white }: Levels, gamma: number = INK_GAMMA)
 }
 
 /**
- * For a colour difference channel (Cr or Cb, neutral at 128): snaps faint tints within
- * `deadZone` of neutral to grey and gives real colour a little more saturation. Sensor noise
- * and white-balance drift on black text and white paper are faint tints; blue ink, red stamps
- * and photos are not.
+ * For a colour difference channel (Cr or Cb, neutral at 128): fades tints within `deadZone`
+ * of neutral towards grey, the faintest most, and gives colour beyond it `gain` times its
+ * saturation. Sensor noise and white-balance drift on black text and white paper are the
+ * faintest tints and go grey; a pale seal, a tinted security background or a watermark sit
+ * further out and keep most of their colour; blue ink, red stamps and skin are not shifted
+ * towards grey at all, so they stay natural.
  */
 export function chromaCurve(deadZone: number, gain: number): Uint8Array {
   const table = new Uint8Array(256);
+  const zone = Math.max(1e-6, deadZone);
   for (let i = 0; i < 256; i += 1) {
-    const offset = i - 128;
-    const kept = Math.sign(offset) * Math.max(0, Math.abs(offset) - deadZone) * gain;
-    table[i] = Math.round(Math.min(255, Math.max(0, 128 + kept)));
+    const offset = Math.abs(i - 128);
+    // Cubic inside the zone: flat at neutral, so noise vanishes, and meeting the straight line
+    // at the zone's edge, so no tint jumps.
+    const kept = gain * (offset < zone ? (offset * offset * offset) / (zone * zone) : offset);
+    table[i] = Math.round(Math.min(255, Math.max(0, 128 + Math.sign(i - 128) * kept)));
   }
   return table;
 }

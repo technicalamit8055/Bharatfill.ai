@@ -3,9 +3,10 @@
  * `components/registration/MobileNumberScreen.tsx`; this route owns navigation and what
  * happens when the citizen asks for an OTP.
  *
- * Cloud builds (`lib/cloud/config.ts` configured) send the code through Supabase phone auth
- * (docs/VAULT_BRIDGE_DESIGN.md §3.1, D9) and open the OTP screen. The number goes to Supabase
- * over TLS and nowhere else; it is never stored or logged on the phone.
+ * Cloud builds (`lib/cloud/config.ts` configured) send the code through Firebase phone auth, or
+ * Supabase's own SMS in builds without Firebase (`lib/cloud/phone-sign-in.ts`;
+ * docs/VAULT_BRIDGE_DESIGN.md §3.1, D9), and open the OTP screen. The number goes to that
+ * service over TLS and nowhere else; it is never stored or logged on the phone.
  *
  * Offline builds behave as before: Get OTP says sign-in is not live yet and the number is
  * discarded — except the dev-only demo number below, which opens the OTP screen.
@@ -16,8 +17,9 @@ import { useCallback, useRef } from 'react';
 
 import { showDialog } from '../../lib/dialog/dialog-store';
 import { MobileNumberScreen } from '../../components/registration/MobileNumberScreen';
-import { authFailureMessageKey, requestPhoneOtp } from '../../lib/cloud/auth-client';
+import { authFailureMessageKey } from '../../lib/cloud/auth-client';
 import { cloudConfig } from '../../lib/cloud/config';
+import { requestSignInCode } from '../../lib/cloud/phone-sign-in';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
 
 /**
@@ -59,7 +61,7 @@ export default function MobileNumberRoute() {
 
       if (sending.current) return;
       sending.current = true;
-      void requestPhoneOtp(config, e164)
+      void requestSignInCode(config, e164)
         .then((result) => {
           if (result.ok) {
             router.push({ pathname: '/(auth)/otp-verification', params: { phone: e164 } });

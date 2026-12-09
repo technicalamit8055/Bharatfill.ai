@@ -9,6 +9,11 @@
  *   upright (EXIF), find the page, straighten it with a perspective warp, apply a filter and
  *   the citizen's quarter turns. It can also write a small preview of the page in every filter,
  *   for the review screen's filter cards.
+ * - A curled page or an open book is found by its bowed edges too, and flattened in strips
+ *   between them (`page-curves.ts`, `curl-strips.ts`); a page whose edges are gone (Google's
+ *   scanner cropped it) is straightened from its text lines (`text-lines.ts`). Fingers holding
+ *   the page at its edges are painted out with the paper's colour (`finger-mask.ts`). Which of
+ *   these a page gets is `page-cleanup.ts`'s call.
  *
  * Everything runs on the JS thread in the main runtime, where OpenCV is installed. Every OpenCV
  * object is native memory and is released explicitly; nothing here is logged or uploaded.
@@ -41,8 +46,17 @@ import {
   ThresholdTypes,
 } from 'react-native-fast-opencv';
 
+import {
+  type CurlRails,
+  curlGain,
+  planStrips,
+  type StripPlan,
+  stripSize,
+  stripTarget,
+} from './curl-strips';
 import { readJpegOrientation, uprightRotation } from './exif';
 import type { PageFilter } from './filters';
+import { findFingers } from './finger-mask';
 import {
   DEFAULT_PLAUSIBILITY,
   flattenedSize,
@@ -53,6 +67,7 @@ import {
   orderCorners,
   pageAspect,
   type PageRotation,
+  PHONE_FOCAL_SHARE,
   type PixelRect,
   type Point as GeometryPoint,
   type Quad,
@@ -61,6 +76,14 @@ import {
   type Size as GeometrySize,
 } from './geometry';
 import type { LumaImage } from './luma';
+import { NO_CLEANUP, type PageCleanup } from './page-cleanup';
+import {
+  edgeCurlRails,
+  hasCurvedPageEdges,
+  photoCamera,
+  refineCornersOnCurves,
+  traceSides,
+} from './page-curves';
 import {
   findPageFromLines,
   type GrayImage as PageLinesImage,
@@ -97,6 +120,7 @@ import {
   scaleRect,
   STUDIO_COLOURS,
 } from './studio-photo';
+import { findTextLines, fitLineRails, lineCurlRails } from './text-lines';
 import { chromaCurve, contrastStretch, levelsCurve, pageLevels, photoLevels } from './tone-curve';
 import {
   cutOutPortrait,
@@ -133,6 +157,11 @@ const DETECTION_WIDTH = 320;
  * At 320px one pixel of error becomes ten or more in the photo, which shows as a strip of desk.
  */
 const REFINE_WIDTH = 1080;
+/**
+ * Furthest (in pixels at `REFINE_WIDTH`) a curled page's corner moves onto its traced edges: a
+ * few pixels of the detection scale.
+ */
+const CURVED_CORNER_REACH = 20;
 /**
  * How far detected corners are pulled towards the page's centre, so the paper's soft edge and
  * its shadow stay out of the scan.
@@ -497,22 +526,39 @@ function scanEdges(gray: Mat, keep: Keep): { image: PageLinesImage; segments: Se
   };
 }
 
+/** A greyscale Mat's pixels, for the pure edge readers (`page-lines.ts`, `page-curves.ts`). */
+function grayImageOf(gray: Mat): PageLinesImage {
+  return { width: gray.cols, height: gray.rows, pixels: gray.toBuffer('uint8').buffer };
+}
+
+/** A page found in a photo, and whether its sides bow (a curled page or an open book). */
+type FoundPage = { readonly quad: Quad; readonly curved: boolean };
+
 /**
  * The page in a greyscale copy of a photo: first from its straight edges, which copes with a
  * page filling or running off the frame; failing that, from closed outlines, as long as their
- * sides are real page edges and not a box printed on the page.
+ * sides are real page edges and not a box printed on the page; failing that, from outlines whose
+ * sides are page edges that bow (`hasCurvedPageEdges`): a curled page or an open book.
  */
-function searchPhoto(gray: Mat, size: GeometrySize): Quad | null {
+function searchPhoto(gray: Mat, size: GeometrySize): FoundPage | null {
   return withScope((keep) => {
     const { image, segments } = scanEdges(gray, keep);
     const fromLines = findPageFromLines(segments, image);
-    if (fromLines) return fromLines;
+    if (fromLines) return { quad: fromLines, curved: false };
 
+    const outlines = findQuadsInGray(gray, size);
     let best: Quad | null = null;
-    for (const quad of findQuadsInGray(gray, size)) {
+    for (const quad of outlines) {
       if (hasPageEdges(quad, image) && (!best || quadArea(quad) > quadArea(best))) best = quad;
     }
-    return best;
+    if (best) return { quad: best, curved: false };
+
+    for (const quad of outlines) {
+      if ((!best || quadArea(quad) > quadArea(best)) && hasCurvedPageEdges(quad, image)) {
+        best = quad;
+      }
+    }
+    return best ? { quad: best, curved: true } : null;
   });
 }
 
@@ -521,7 +567,7 @@ function searchPhoto(gray: Mat, size: GeometrySize): Quad | null {
  * copy (`stretchedCopy`): the light page on a light desk. Pages the first search finds are
  * unchanged.
  */
-function findPageInPhoto(gray: Mat, size: GeometrySize): Quad | null {
+function findPageInPhoto(gray: Mat, size: GeometrySize): FoundPage | null {
   const found = searchPhoto(gray, size);
   if (found) return found;
   try {
@@ -567,8 +613,8 @@ export async function analysePhoto(
     }
 
     const coarseScale = Math.min(1, DETECTION_WIDTH / size.width);
-    const coarse = withGrayAt(image, coarseScale, findPageInPhoto);
-    if (!coarse) {
+    const found = withGrayAt(image, coarseScale, findPageInPhoto);
+    if (!found) {
       return {
         size,
         quad: fullFrameQuad(size),
@@ -577,17 +623,18 @@ export async function analysePhoto(
       };
     }
 
-    let quad = scaleQuad(coarse, 1 / coarseScale);
+    let quad = scaleQuad(found.quad, 1 / coarseScale);
     const fineScale = Math.min(1, REFINE_WIDTH / size.width);
     if (fineScale > coarseScale) {
-      quad = withGrayAt(image, fineScale, (gray, fineSize) =>
-        withScope((inner) =>
-          scaleQuad(
-            refineQuad(scaleQuad(quad, fineScale), scanEdges(gray, inner).segments, fineSize),
-            1 / fineScale,
-          ),
-        ),
-      );
+      // A curled page's bowed sides would pull straight-line refinement off its corners; its
+      // corners are placed where the traced edges meet them instead.
+      quad = withGrayAt(image, fineScale, (gray, fineSize) => {
+        const fine = scaleQuad(quad, fineScale);
+        const refined = found.curved
+          ? refineCornersOnCurves(fine, grayImageOf(gray), CURVED_CORNER_REACH)
+          : withScope((inner) => refineQuad(fine, scanEdges(gray, inner).segments, fineSize));
+        return scaleQuad(refined, 1 / fineScale);
+      });
     }
 
     const page = insetQuad(quad, AUTO_CROP_INSET);
@@ -628,9 +675,13 @@ const SHARPEN_COARSE_SIGMA = 1.6;
 const SHARPEN_AMOUNT = 2;
 /** Black & White thresholds against the page around each pixel, this share of its longest side. */
 const THRESHOLD_BLOCK_SHARE = 0.013;
-/** Tints closer to neutral than this are sensor noise and turn grey; see `chromaCurve`. */
+/** Tints closer to neutral than this fade towards grey, the faintest most; see `chromaCurve`. */
 const CHROMA_DEAD_ZONE = 6;
-const CHROMA_GAIN = 1.2;
+/**
+ * A little more colour for stamps, seals and ink. Small, so skin in an ID card's portrait stays
+ * its own tone.
+ */
+const CHROMA_GAIN = 1.1;
 
 /** A copy of `image` whose longest side is at most `maxSide`. */
 function shrink(image: Mat, maxSide: number, keep: Keep): Mat {
@@ -735,9 +786,9 @@ function toneText(even: Mat, detailScale: number, keep: Keep): Mat {
 
 /**
  * The "Magic Color" look. Lighting is evened out per colour channel, which also white-balances
- * the paper; sharpening and the tone curve then run on brightness alone, and faint tints are
- * snapped to grey, so black text and white paper carry no colour speckle while ink, stamps and
- * photos keep theirs.
+ * the paper; sharpening and the tone curve then run on brightness alone, and the faintest tints
+ * fade to grey, so black text and white paper carry no colour speckle while ink, stamps, pale
+ * seals and photos keep theirs.
  */
 function magicColor(page: Mat, detailScale: number, keep: Keep): Mat {
   const ycrcb = stage(keep, (own) => {
@@ -849,6 +900,8 @@ export type RenderOptions = {
   readonly previews?: boolean;
   /** What the page is for (`presets.ts`); an ordinary document page by default. */
   readonly preset?: ScanPreset;
+  /** The automatic fixes the page gets (`page-cleanup.ts`); none by default. */
+  readonly cleanup?: PageCleanup;
 };
 
 type FlatPage = {
@@ -859,16 +912,169 @@ type FlatPage = {
 };
 
 /**
+ * How many strips a curled page is flattened in. Each is a perspective warp, so the page is
+ * followed as a polygon of this many sides; at 48, a book page's bend strays from it by well
+ * under a pixel at the detection scale.
+ */
+const CURL_STRIPS = 48;
+/** Width of the copy a page's text lines are read from to straighten them. */
+const LINE_SAMPLE_WIDTH = 1000;
+/** The ink threshold's window, as a share of that copy's width, and its offset below the mean. */
+const LINE_INK_BLOCK_SHARE = 0.025;
+const LINE_INK_OFFSET = 10;
+/** Longest side of the copy fingers are looked for on. */
+const FINGER_SAMPLE_SIDE = 480;
+
+/**
+ * A vector of OpenCV points. Filled point by point: the native `Point2fVector.create` ignores
+ * the points its typings accept and always returns an empty vector.
+ */
+function pointVector(points: readonly GeometryPoint[], keep: Keep): Point2fVector {
+  const vector = keep(Point2fVector.create());
+  for (const p of points) vector.push(keep(Point2f.create(p.x, p.y)));
+  return vector;
+}
+
+/** Warps the quadrilateral `source` of `image` onto `target` in a new image of `size`. */
+function warpQuad(
+  image: Mat,
+  source: Quad,
+  target: readonly GeometryPoint[],
+  size: GeometrySize,
+  keep: Keep,
+): Mat {
+  return stage(keep, (own) => {
+    const transform = own(
+      OpenCV.getPerspectiveTransform(
+        pointVector(source, own),
+        pointVector(target, own),
+        DecompTypes.DECOMP_LU,
+      ),
+    );
+    const warped = own(emptyMat());
+    OpenCV.warpPerspective(
+      image,
+      warped,
+      transform,
+      own(Size.create(size.width, size.height)),
+      InterpolationFlags.INTER_CUBIC,
+      BorderTypes.BORDER_REPLICATE,
+      own(Scalar.create(0)),
+    );
+    return warped;
+  });
+}
+
+/**
+ * Flattens a curled page strip by strip (`curl-strips.ts`): each strip warped flat on its own,
+ * then laid side by side (or stacked). `span` is the flat page's height for side-by-side strips,
+ * its width for stacked ones.
+ */
+function warpStrips(image: Mat, plan: StripPlan, span: number, keep: Keep): Mat {
+  return stage(keep, (own) => {
+    const pieces = own(MatVector.create());
+    for (const strip of plan.strips) {
+      if (strip.length <= 0) continue;
+      pieces.push(
+        warpQuad(
+          image,
+          strip.source,
+          stripTarget(plan.direction, strip.length, span),
+          stripSize(plan.direction, strip.length, span),
+          own,
+        ),
+      );
+    }
+    const joined = own(emptyMat());
+    if (plan.direction === 'columns') OpenCV.hconcat(pieces, joined);
+    else OpenCV.vconcat(pieces, joined);
+    return joined;
+  });
+}
+
+/**
+ * The rails to flatten the page inside `quad` along, from its traced edges at `REFINE_WIDTH`
+ * (`page-curves.ts`), or null when its edges do not bend (or cannot be traced).
+ */
+function edgeRails(image: Mat, quad: Quad): CurlRails | null {
+  const scale = Math.min(1, REFINE_WIDTH / Math.max(1, image.cols));
+  return withGrayAt(image, scale, (gray) =>
+    edgeCurlRails(quad, traceSides(scaleQuad(quad, scale), grayImageOf(gray)), scale),
+  );
+}
+
+/**
+ * Straightens a flat page's bowed text lines (`text-lines.ts`): a curl whose edges could not be
+ * traced, such as a book page Google's scanner cropped. The page as it is when its lines run
+ * straight, or too few lines show to tell.
+ */
+function straightenTextLines(page: Mat, keep: Keep): Mat {
+  const scale = Math.min(1, LINE_SAMPLE_WIDTH / Math.max(1, page.cols));
+  const rails = withGrayAt(page, scale, (gray, size) =>
+    withScope((own) => {
+      const ink = own(emptyMat());
+      const block = 2 * Math.round((LINE_INK_BLOCK_SHARE * size.width) / 2) + 1;
+      OpenCV.adaptiveThreshold(
+        gray,
+        ink,
+        1,
+        AdaptiveThresholdTypes.ADAPTIVE_THRESH_MEAN_C,
+        ThresholdTypes.THRESH_BINARY_INV,
+        Math.max(3, block),
+        LINE_INK_OFFSET,
+      );
+      const found = findTextLines({ ...size, pixels: ink.toBuffer('uint8').buffer });
+      const fit = found ? fitLineRails(found.lines, size) : null;
+      return fit ? lineCurlRails(fit, size, { width: page.cols, height: page.rows }) : null;
+    }),
+  );
+  if (!rails) return page;
+  return warpStrips(page, planStrips(rails, page.cols, CURL_STRIPS, null), page.rows, keep);
+}
+
+/**
+ * Paints out fingers and thumbs holding the page at its edges (`finger-mask.ts`) with the paper
+ * around them, in place. Found on a small copy; the mask and its colours are enlarged to the page.
+ */
+function paintOutFingers(page: Mat): void {
+  withScope((own) => {
+    const small = shrink(page, FINGER_SAMPLE_SIDE, own);
+    const found = findFingers({
+      width: small.cols,
+      height: small.rows,
+      pixels: small.toBuffer('uint8').buffer,
+    });
+    if (!found) return;
+    const size = own(Size.create(page.cols, page.rows));
+    const smallMask = own(Mat.createFromBuffer('uint8', small.rows, small.cols, 1, found.mask));
+    const smallFill = own(Mat.createFromBuffer('uint8', small.rows, small.cols, 3, found.fill));
+    const softMask = own(emptyMat());
+    OpenCV.resize(smallMask, softMask, size, 0, 0, InterpolationFlags.INTER_LINEAR);
+    const mask = own(emptyMat());
+    OpenCV.threshold(softMask, mask, 127, 255, ThresholdTypes.THRESH_BINARY);
+    const fill = own(emptyMat());
+    OpenCV.resize(smallFill, fill, size, 0, 0, InterpolationFlags.INTER_LINEAR);
+    OpenCV.copyTo(fill, page, mask);
+  });
+}
+
+/**
  * Warps the page inside `quad` of the photo at `photoUri` to an upright rectangle of its true
  * shape (`pageAspect`), `OUTPUT_LONG_SIDE` long. An ID card's shape is squared up to ID-1 when it
- * is close (`snapAspect`), so the card prints at its real proportions. The full-size photo is
- * released as soon as the warp is done. Bicubic, so text stays sharp-edged where the page is
- * enlarged.
+ * is close (`snapAspect`), so the card prints at its real proportions. Bicubic, so text stays
+ * sharp-edged where the page is enlarged.
+ *
+ * `cleanup` adds the automatic fixes (`page-cleanup.ts`). A page whose traced edges bend is
+ * flattened in strips between them, its width measured round the curve; otherwise a page whose
+ * text lines bow is straightened from them. Fingers on its edges are then painted out. Each
+ * step does nothing to a page that does not need it, and one that fails leaves the page as the
+ * plain warp made it. The full-size photo is released as soon as the warp is done.
  */
 async function flattenPhoto(
   photoUri: string,
   quad: Quad,
   preset: ScanPreset,
+  cleanup: PageCleanup,
   keep: Keep,
 ): Promise<FlatPage> {
   const owned: Releasable[] = [];
@@ -876,47 +1082,90 @@ async function flattenPhoto(
     owned.push(object);
     return object;
   };
+  let warped: Mat | null = null;
+  let curled = false;
+  let detailScale = 1;
   try {
     const image = await loadUpright(photoUri, own);
-    const measured = pageAspect(quad, { width: image.cols, height: image.rows });
+    const frame = { width: image.cols, height: image.rows };
+    const camera = photoCamera(frame, PHONE_FOCAL_SHARE);
+    let rails: CurlRails | null = null;
+    if (cleanup.curlFromEdges) {
+      try {
+        rails = edgeRails(image, quad);
+      } catch {
+        rails = null;
+      }
+    }
+
+    const measured = pageAspect(quad, frame);
+    // The corners give the page's chord; a curled page is wider round its curve by `curlGain`.
+    const gain = rails ? curlGain(rails, camera) : 1;
+    const unrolled = rails?.direction === 'rows' ? measured / gain : measured * gain;
     const aspect =
       preset === 'id_card'
         ? snapAspect(measured, ID_CARD_ASPECT, ID_CARD_ASPECT_TOLERANCE)
-        : measured;
+        : unrolled;
     const out = flattenedSize(quad, OUTPUT_LONG_SIDE, MAX_UPSCALE, aspect);
     const caught = flattenedSize(quad, Number.POSITIVE_INFINITY, 1, aspect);
-    const detailScale = Math.max(
+    detailScale = Math.max(
       1,
       Math.max(out.width, out.height) / Math.max(caught.width, caught.height, 1),
     );
 
-    // Filled point by point: the native `Point2fVector.create` ignores the points its typings
-    // accept and always returns an empty vector.
-    const toVector = (points: readonly GeometryPoint[]) => {
-      const vector = own(Point2fVector.create());
-      for (const p of points) vector.push(own(Point2f.create(p.x, p.y)));
-      return vector;
-    };
-    const source = toVector(quad);
-    const target = toVector(
-      fullFrameQuad(out).map((p) => ({ x: p.x - (p.x ? 1 : 0), y: p.y - (p.y ? 1 : 0) })),
-    );
-    const transform = own(OpenCV.getPerspectiveTransform(source, target, DecompTypes.DECOMP_LU));
-
-    const flat = keep(emptyMat());
-    OpenCV.warpPerspective(
-      image,
-      flat,
-      transform,
-      own(Size.create(out.width, out.height)),
-      InterpolationFlags.INTER_CUBIC,
-      BorderTypes.BORDER_REPLICATE,
-      own(Scalar.create(0)),
-    );
-    return { flat, detailScale };
+    const plain = () =>
+      warpQuad(
+        image,
+        quad,
+        fullFrameQuad(out).map((p) => ({ x: p.x - (p.x ? 1 : 0), y: p.y - (p.y ? 1 : 0) })),
+        out,
+        own,
+      );
+    if (rails) {
+      try {
+        const columns = rails.direction === 'columns';
+        warped = warpStrips(
+          image,
+          planStrips(rails, columns ? out.width : out.height, CURL_STRIPS, camera),
+          columns ? out.height : out.width,
+          own,
+        );
+        curled = true;
+      } catch {
+        warped = plain();
+      }
+    } else {
+      warped = plain();
+    }
   } finally {
-    for (const object of owned.reverse()) releaseQuietly(object);
+    // Everything but the flat page: the full-size photo goes before the further fixes run.
+    for (const object of owned.reverse()) {
+      if (object !== warped) releaseQuietly(object);
+    }
   }
+
+  if (!warped) throw new Error('The page could not be flattened.');
+  // The further fixes never fail a page: one that throws leaves it as it was.
+  let flat: Mat = warped;
+  if (cleanup.curlFromLines && !curled) {
+    try {
+      const straightened = straightenTextLines(flat, (object) => object);
+      if (straightened !== flat) {
+        releaseQuietly(flat);
+        flat = straightened;
+      }
+    } catch {
+      // Left as the plain warp made it.
+    }
+  }
+  if (cleanup.removeFingers) {
+    try {
+      paintOutFingers(flat);
+    } catch {
+      // Left with its fingers.
+    }
+  }
+  return { flat: keep(flat), detailScale };
 }
 
 /** `image` resized to exactly `width` × `height`, area-averaged (for shrinking). */
@@ -1202,7 +1451,7 @@ export async function renderPage(
   photoUri: string,
   quad: Quad,
   filter: PageFilter,
-  { rotation = 0, previews = false, preset = 'document' }: RenderOptions = {},
+  { rotation = 0, previews = false, preset = 'document', cleanup = NO_CLEANUP }: RenderOptions = {},
 ): Promise<RenderedPage> {
   const scope: Releasable[] = [];
   const keep = <R extends Releasable>(object: R): R => {
@@ -1210,7 +1459,7 @@ export async function renderPage(
     return object;
   };
   try {
-    const { flat, detailScale } = await flattenPhoto(photoUri, quad, preset, keep);
+    const { flat, detailScale } = await flattenPhoto(photoUri, quad, preset, cleanup, keep);
 
     if (preset === 'photo') {
       const photo = rotate(flat, rotation, keep);

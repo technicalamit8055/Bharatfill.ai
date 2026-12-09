@@ -3,13 +3,14 @@
  * `id`. The screen lives in `components/connect/CentreDetailsScreen.tsx`; this route finds the
  * centre and owns what each tap does.
  *
- * There is no centre directory yet, so a production build never has a centre to show and lands
- * on "not found". Development builds look the id up among the mockups' sample centres.
+ * The centre is looked up in the last nearby search (`lib/connect/nearby-store.ts`); an id from
+ * an older search lands on "not found". Development builds without a cloud use the mockups'
+ * sample centres.
  *
  * Share hands the centre's public listing (name, address, hours, phone) to the phone's share
  * sheet — nothing about the citizen. Saving is in memory only (`lib/connect/saved-centres`).
- * Directions, calling, service details and Connect & Share (spec §3 Feature 3) are not built;
- * each tap says so plainly and nothing is sent. The sample phone number is never dialled.
+ * Directions, Call, a service's details and Connect & Share are
+ * `lib/connect/use-centre-actions.ts`; Call always asks before opening the dialler.
  */
 
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,10 +22,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { showDialog } from '../../../lib/dialog/dialog-store';
 import { CentreDetailsScreen } from '../../../components/connect/CentreDetailsScreen';
-import { demoNearbyCentres } from '../../../components/connect/demo';
 import { connectPalette as palette } from '../../../components/connect/palette';
+import { useNearbyCentres } from '../../../components/connect/useNearbyCentres';
 import { parseCentreParams, shareMessage } from '../../../lib/connect/centre-details';
-import { NO_NEARBY_CENTRES } from '../../../lib/connect/connect-screen';
+import { useCentreActions } from '../../../lib/connect/use-centre-actions';
 import { savedCentres, useSavedCentres } from '../../../lib/connect/saved-centres';
 import { useTranslation } from '../../../lib/i18n/I18nProvider';
 
@@ -35,18 +36,13 @@ export default function CentreDetailsRoute() {
   const centreId = parseCentreParams(useLocalSearchParams());
   const saved = useSavedCentres();
 
+  const nearby = useNearbyCentres({ active: false });
+  const actions = useCentreActions();
+
   const centre = useMemo(() => {
-    const nearby = __DEV__ ? demoNearbyCentres() : NO_NEARBY_CENTRES;
     if (nearby.status !== 'ready' || centreId === null) return null;
     return nearby.centres.find((each) => each.id === centreId) ?? null;
-  }, [centreId]);
-
-  const comingSoon = useCallback(
-    (bodyKey: string) => {
-      showDialog(t('common.comingSoon'), t(bodyKey), [{ text: t('common.ok') }], { tone: 'brand' });
-    },
-    [t],
-  );
+  }, [centreId, nearby]);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -78,10 +74,10 @@ export default function CentreDetailsRoute() {
           onBack={handleBack}
           onShare={() => void handleShare()}
           onToggleSaved={() => savedCentres.toggle(centre.id)}
-          onDirections={() => comingSoon('connect.unavailable.directions')}
-          onCall={() => comingSoon('connect.unavailable.call')}
-          onOpenService={() => comingSoon('connect.unavailable.service')}
-          onConnect={() => comingSoon('connect.unavailable.share_document')}
+          onDirections={() => actions.directions(centre)}
+          onCall={() => actions.call(centre)}
+          onOpenService={actions.service}
+          onConnect={() => actions.connect(centre)}
         />
       ) : (
         <SafeAreaView style={styles.root} edges={['top']}>

@@ -3,8 +3,8 @@
  * one per page, with dots underneath. Each centre shows its photo, distance, whether it is
  * open, and up to three of its services with a "+N" chip for the rest.
  *
- * Until centre search exists the card says so instead of listing anything; the route decides
- * which it gets. Nothing here reads the phone's location.
+ * Before a search has centres the card shows where it is (`NearbyStatusPanel`) with the button
+ * that moves it on; the route decides what the buttons do. Nothing here reads the location.
  */
 
 import type { LucideIcon } from 'lucide-react-native';
@@ -38,6 +38,7 @@ import {
   pageAt,
 } from '../../lib/connect/connect-screen';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
+import { NearbyStatusPanel } from './NearbyStatusPanel';
 import { connectPalette as palette } from './palette';
 
 const CARD_BORDER = 1;
@@ -57,6 +58,8 @@ export type NearbyCentresCardProps = {
   readonly nearby: NearbyCentres;
   readonly onViewMap: () => void;
   readonly onOpenCentre: (centre: NearbyCentre) => void;
+  readonly onUseLocation: () => void;
+  readonly onOpenSettings: () => void;
 };
 
 export function NearbyCentresCard({
@@ -64,6 +67,8 @@ export function NearbyCentresCard({
   nearby,
   onViewMap,
   onOpenCentre,
+  onUseLocation,
+  onOpenSettings,
 }: NearbyCentresCardProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(0);
@@ -96,10 +101,11 @@ export function NearbyCentresCard({
 
       {centres.length === 0 ? (
         <View style={styles.empty}>
-          <Store color={palette.textMuted} size={26} strokeWidth={2} />
-          <Text style={styles.emptyText}>
-            {t(nearby.status === 'ready' ? 'connect.nearby.none' : 'connect.nearby.unavailable')}
-          </Text>
+          <NearbyStatusPanel
+            nearby={nearby}
+            onUseLocation={onUseLocation}
+            onOpenSettings={onOpenSettings}
+          />
         </View>
       ) : (
         <>
@@ -147,7 +153,13 @@ function CentreRow({ centre, width, onOpen }: CentreRowProps) {
   const { t } = useTranslation();
   const distance = distanceMessage(centre.distanceMeters);
   const distanceLabel = t(distance.key, distance.values);
-  const status = t(centre.openNow ? 'connect.nearby.openNow' : 'connect.nearby.closed');
+  const status = t(
+    centre.openNow === null
+      ? 'connect.nearby.hoursUnknown'
+      : centre.openNow
+        ? 'connect.nearby.openNow'
+        : 'connect.nearby.closed',
+  );
   const chips = offeringChips(centre.offerings);
   const statusColors = centre.openNow ? palette.openBadge : palette.closedBadge;
 
@@ -376,20 +388,10 @@ const styles = StyleSheet.create({
   },
 
   empty: {
-    alignItems: 'center',
-    gap: 10,
     margin: 14,
-    paddingVertical: 20,
-    paddingHorizontal: 16,
     borderRadius: 14,
     borderWidth: 1.2,
     borderStyle: 'dashed',
     borderColor: palette.emptyBorder,
-  },
-  emptyText: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-    color: palette.textSecondary,
   },
 });

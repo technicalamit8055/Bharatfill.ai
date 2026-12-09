@@ -7,11 +7,11 @@
  * (migration 0042) while the tab is in view, refreshed every 30 seconds, with Stop on each and
  * Manage for the full Centre access screen (`/centre-access`). Offline builds do not show it.
  *
- * Finding a nearby centre and the map open Nearby CSC Centers (`nearby.tsx`); a centre's card
- * opens its details (`centre.tsx`). Centre search needs the phone's location and a directory of
- * centres, neither of which exists yet, so a production build shows no centres and never asks
- * for location. Development builds show the mockups' sample centres
- * (`components/connect/demo.tsx`) so the layout can be reviewed full.
+ * "Nearby CSC for You" searches around the phone's location (`lib/connect/nearby-store.ts`):
+ * only after the citizen taps "Use my current location", or by itself when they allowed it
+ * before. Finding a nearby centre and the map open Nearby CSC Centers (`nearby.tsx`); a centre's
+ * card opens its details (`centre.tsx`). Development builds without a cloud show the mockups'
+ * sample centres (`components/connect/demo.tsx`).
  */
 
 import { CircleHelp } from 'lucide-react-native';
@@ -22,11 +22,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { showDialog } from '../../../lib/dialog/dialog-store';
 import type { CentreAccessCardProps } from '../../../components/connect/CentreAccessCard';
 import { ConnectScreen } from '../../../components/connect/ConnectScreen';
-import { demoNearbyCentres } from '../../../components/connect/demo';
 import { cloudConfig } from '../../../lib/cloud/config';
 import { useCentreAccess } from '../../../lib/cloud/use-centre-access';
 import { useCentreAccessActions } from '../../../lib/cloud/use-centre-access-actions';
-import { type NearbyCentre, NO_NEARBY_CENTRES } from '../../../lib/connect/connect-screen';
+import { useNearbyCentres } from '../../../components/connect/useNearbyCentres';
+import type { NearbyCentre } from '../../../lib/connect/connect-screen';
+import { nearbyStore } from '../../../lib/connect/nearby-store';
+import { useCentreActions } from '../../../lib/connect/use-centre-actions';
 import type { NearbyView } from '../../../lib/connect/nearby-search';
 import { useTranslation } from '../../../lib/i18n/I18nProvider';
 
@@ -38,7 +40,8 @@ export default function ConnectRoute() {
   const { t } = useTranslation();
   const isFocused = useIsFocused();
 
-  const nearby = useMemo(() => (__DEV__ ? demoNearbyCentres() : NO_NEARBY_CENTRES), []);
+  const nearby = useNearbyCentres({ active: isFocused });
+  const actions = useCentreActions();
 
   // Loaded only while the tab is showing: it stays mounted behind the other tabs.
   const { state: accessState, refresh } = useCentreAccess({ active: isFocused });
@@ -99,6 +102,8 @@ export default function ConnectRoute() {
         onFindNearby={() => openNearby()}
         onViewMap={handleViewMap}
         onOpenCentre={handleOpenCentre}
+        onUseLocation={() => void nearbyStore.locate()}
+        onOpenSettings={actions.openSettings}
       />
     </>
   );

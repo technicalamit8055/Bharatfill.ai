@@ -2,12 +2,14 @@
  * Connect tab view model, plus the pure helpers its screen needs: the "What can CSC help
  * with?" tiles, and how a nearby centre's distance and services are shown.
  *
- * Nothing here reads the phone's location or talks to a server. Finding centres near the
- * citizen needs both, and is a privacy decision still to be made; until then a production build
- * has no centres to show (`NO_NEARBY_CENTRES`), and only development builds show the mockup's
- * sample centre.
+ * Nothing here reads the phone's location or talks to a server. Centres near the citizen come
+ * from `lib/connect/nearby-store.ts`, which asks for location only when the citizen taps "Use my
+ * current location" and sends the dashboard a point rounded to about 1 km
+ * (`lib/connect/centre-directory.ts`). Development builds without a cloud show the mockup's
+ * sample centres instead.
  */
 
+import type { OpeningPeriod } from '@assistigo/core';
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Message } from '../home/dashboard';
@@ -59,7 +61,8 @@ export type NearbyCentre = {
   /** Distance from the searched area, as the directory reports it. */
   readonly distanceMeters: number;
   readonly coordinates: Coordinates;
-  readonly openNow: boolean;
+  /** Null when the directory lists no opening hours, so nobody can say. */
+  readonly openNow: boolean | null;
   readonly offerings: readonly CscOffering[];
   /** Photos of the centre, the cover first. Empty shows the placeholder well. */
   readonly photos: readonly ImageSourcePropType[];
@@ -69,7 +72,15 @@ export type NearbyCentre = {
   readonly phone: string | null;
   /** True when the directory lists the centre as a government-authorised CSC. */
   readonly verified: boolean;
+  /** Weekly opening periods, for Open Now and "Notify me"; null when not listed. */
+  readonly periods: readonly OpeningPeriod[] | null;
+  /** The listing on Google Maps, or null. */
+  readonly mapsUrl: string | null;
+  /** Where the listing came from: Google Places, or the mockups' samples in a dev build. */
+  readonly source: CentreSource;
 };
+
+export type CentreSource = 'google' | 'sample';
 
 /** Days of the week, Monday first. Each has a short label at `connect.centre.weekdays.<day>`. */
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -89,15 +100,29 @@ export type SearchArea = {
   readonly origin: Coordinates;
 };
 
+/** Why a search for centres failed. Copy at `connect.finder.failed.<reason>`. */
+export type NearbyFailure = 'network' | 'rate_limited' | 'unavailable' | 'outside_india';
+
 export type NearbyCentres =
+  /** No directory in this build (no cloud configured). */
   | { readonly status: 'unavailable' }
+  /** Location not asked for yet: the finder offers "Use my current location". */
+  | { readonly status: 'idle' }
+  | { readonly status: 'locating' | 'loading' }
+  /** Location refused; `canAskAgain` false means only the phone's settings can allow it. */
+  | { readonly status: 'denied'; readonly canAskAgain: boolean }
+  /** The phone's location services are switched off. */
+  | { readonly status: 'location_off' }
+  | { readonly status: 'failed'; readonly reason: NearbyFailure }
   | {
       readonly status: 'ready';
       readonly area: SearchArea;
       readonly centres: readonly NearbyCentre[];
+      /** The citizen's own position, for the map's blue dot; null for sample centres. */
+      readonly here: Coordinates | null;
     };
 
-/** What a production build shows until centre search exists. */
+/** What a build without a centre directory shows. */
 export const NO_NEARBY_CENTRES: NearbyCentres = { status: 'unavailable' };
 
 /**

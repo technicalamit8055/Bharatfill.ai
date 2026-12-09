@@ -162,6 +162,20 @@ const serverSchema = z.object({
    * with `errors.vault.unavailable` rather than storing anything unprotected.
    */
   VAULT_MASTER_KEY: optionalString(z.string().min(1)),
+  /**
+   * The Firebase project whose phone sign-in BharatDoc uses (docs/VAULT_BRIDGE_DESIGN.md D9).
+   * `POST /api/citizen/auth/firebase` accepts only ID tokens issued for this project. Not a
+   * secret — it is in the app's google-services.json — but it fails closed: unset means that
+   * route refuses every request.
+   */
+  FIREBASE_PROJECT_ID: optionalString(z.string().regex(/^[a-z0-9-]{4,40}$/)),
+  /**
+   * Google Places API (New) key for BharatDoc's nearby CSC finder
+   * (`GET /api/citizen/centres/nearby`). Server-side only, so it is never compiled into the app;
+   * restrict it to the Places API and cap its daily quota in Google Cloud Console. Fails closed:
+   * unset means that route answers `errors.centres.unavailable` and nothing reaches Google.
+   */
+  GOOGLE_PLACES_API_KEY: optionalString(z.string().min(20)),
 });
 
 export type PublicEnv = z.infer<typeof publicSchema>;

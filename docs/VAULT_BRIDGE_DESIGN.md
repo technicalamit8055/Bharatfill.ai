@@ -23,7 +23,10 @@ Build progress (§9):
   `EXPO_PUBLIC_*` values): phone OTP sign-in by plain `fetch` to Supabase Auth (no supabase-js),
   session and document key in SecureStore, profile reduced to name + language, Vault PIN +
   consent creating the account, Vault PIN restore on a new phone (`apps/mobile/lib/cloud/`,
-  `app/(auth)/`). Not yet run on a device or against a live SMS sender.
+  `app/(auth)/`). Not yet run on a device or against a live SMS sender. 2026-12-09: the SMS
+  moved to Firebase Authentication (D9; `lib/auth/firebase-phone.ts`,
+  `apps/web/lib/citizen/firebase-sign-in.ts`, migration 0055); Supabase's own SMS stays as the
+  fallback for builds without `google-services.json`.
 - Done, step 2 (sync), both sides: `/api/citizen/documents` (+ `/:id`, `/:id/confirm`) and
   `apps/web/lib/citizen/documents.ts`; the phone's planner (`lib/cloud/sync-plan.ts`), runner
   (`lib/cloud/sync.ts`, on launch, foreground and after each change) and "Keep on this phone only"
@@ -55,7 +58,7 @@ Build progress (§9):
 | D6  | Encryption                                 | **Envelope encryption, server-held keys**: one data key per citizen, wrapped by a server master key                                                                                                                                                                                                                                                                                                                   | Operators can open documents without the citizen's phone being online; invisible to users                                                             |       |
 | D7  | New phone                                  | OTP, then **any one of**: approve on the old phone · enter the 4-digit **Vault PIN** · wait a **7-day hold**                                                                                                                                                                                                                                                                                                          | Most people restore in seconds with their PIN; a lost phone + forgotten PIN still recovers                                                            |       |
 | D8  | Retention                                  | Kept **until the citizen deletes it**; deleted after **24 months with no sign-in**, with warnings at 30 and 7 days                                                                                                                                                                                                                                                                                                    | "Your documents stay until you delete them" is the simplest promise                                                                                   |   ✓   |
-| D9  | Sign-in OTP                                | **SMS** (DLT-registered Indian gateway via Supabase's Send SMS hook), Android SMS autofill, **WhatsApp fallback** ("Didn't get SMS?"); **+91 numbers only**                                                                                                                                                                                                                                                           | SMS works on every SIM; autofill means no typing; WhatsApp rescues poor SMS delivery                                                                  |       |
+| D9  | Sign-in OTP                                | **SMS sent and checked by Firebase Authentication** (changed 2026-12-09, product owner; was a DLT gateway behind Supabase's Send SMS hook). The phone exchanges Firebase's ID token at `POST /api/citizen/auth/firebase` for a Supabase session of the number's citizen account. Android instant verification / SMS auto-read; **WhatsApp fallback** ("Didn't get SMS?") not built; **+91 numbers only** | SMS works on every SIM; autofill means no typing; WhatsApp rescues poor SMS delivery                                                                  |       |
 | D10 | Profile data (**superseded by §13**)       | **Name (as on documents) + preferred language** only. Mobile comes from sign-in. No Aadhaar, address or extracted fields in Phase 2                                                                                                                                                                                                                                                                                   | Shortest sign-up; least to protect                                                                                                                    |       |
 | D11 | Under 18                                   | **No restriction** (product owner, 2026-11-17): no age question; every account gets sync and centre access. DPDP §9 asks for verifiable parental consent for under-18s, so legal must confirm before pilot                                                                                                                                                                                                            | Students — a large share of scholarship and exam applicants — get the full app with no extra step                                                     |   ✓   |
 | D12 | Notifications                              | Expo push (FCM/APNs). Text **names the centre, never the documents**: "Sharma Cyber Cafe opened your documents"                                                                                                                                                                                                                                                                                                       | The citizen recognises the centre instantly; no caste/income certificate name on a lock screen                                                        |   ✓   |
@@ -86,8 +89,14 @@ uploaded.
   requires a membership. Neither context accepts the other's principal.
 - A person who is both an operator and a citizen has two accounts (email for work, phone for
   their own vault).
-- Phone sign-in: +91 only, Supabase Auth rate limits, plus per-number and per-IP limits in the
-  Send SMS hook. No CAPTCHA at launch (friction); add one if SMS-pumping shows up.
+- Phone sign-in: +91 only (Firebase SMS region policy and the server both enforce it), Firebase's
+  own abuse limits and app check (Play Integrity, reCAPTCHA fallback), then Supabase Auth's
+  limits on the session exchange. The server accepts a Firebase ID token only if it is signed by
+  Google for our project, from a phone sign-in under 10 minutes old, to a +91 number; it never
+  signs into a number held by a non-citizen account (migration 0055,
+  `citizen_auth_user_for_phone`). The session is opened with a random single-use password the
+  server sets and discards, so the auth user, its sessions and D17's "sign out other phones"
+  are exactly as before. Firebase is signed out on the phone straight after the exchange.
 
 ## 3. Citizen flows
 

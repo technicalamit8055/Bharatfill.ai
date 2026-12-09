@@ -320,6 +320,18 @@ export const citizenAccountUpdateSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, 'errors.validation_failed');
 
+/**
+ * BharatDoc phone sign-in: the Firebase ID token the app received after the citizen's SMS code
+ * was checked (docs/VAULT_BRIDGE_DESIGN.md D9). A compact JWT; never logged.
+ */
+export const citizenFirebaseSignInSchema = z.object({
+  idToken: z
+    .string()
+    .min(100, 'errors.unauthenticated')
+    .max(8192, 'errors.unauthenticated')
+    .regex(/^[\w-]+\.[\w-]+\.[\w-]+$/, 'errors.unauthenticated'),
+});
+
 export const citizenRestorePinSchema = z.object({
   vaultPin: z.string().regex(/^\d{4}$/, 'errors.vault.pin_format'),
   device: deviceSchema,

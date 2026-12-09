@@ -2,6 +2,8 @@
  * Upload route — add a photo or PDF that is already on the phone, without opening the camera.
  * Opened from Home's Upload tile and the Vault tab (`/import`), and from review to add or
  * replace a page (back on top of it, or `?continue=1` when review has nothing to go back to).
+ * "Share → Bharatfill" from another app opens it with `?shared=1`, and the shared files go
+ * through the same steps as picked ones (`lib/scan/share-intake.ts`).
  * A document checklist adds `?preset=`, `?type=` and `?from=` (`lib/checklist/scan-goal.ts`).
  * The screen lives in `components/import/ImportScreen.tsx`.
  *
@@ -24,6 +26,7 @@
  */
 
 import * as DocumentPicker from 'expo-document-picker';
+import { Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
@@ -52,6 +55,7 @@ import {
   importRoom,
   PDF_MIME_TYPE,
   pickerMimeTypes,
+  withShareSkipped,
 } from '../lib/scan/file-import';
 import { looksLikeEAadhaarFile, nameLettersFor } from '../lib/scan/e-aadhaar';
 import {
@@ -62,6 +66,7 @@ import {
   renderPdfPages,
 } from '../lib/scan/pdf-pages';
 import { parseScanPreset, presetPageLimit } from '../lib/scan/presets';
+import { takeSharedFiles } from '../lib/scan/share-intake';
 import { toFileUri } from '../lib/scan/scan-session';
 import { discardIncoming } from '../lib/vault/vault-storage';
 
@@ -83,6 +88,16 @@ type PasswordPrompt = {
 
 type PdfOutcome = RenderedPdf | 'locked' | 'locked_unsupported' | 'unreadable';
 
+/** A file already copied into the app's cache, by the file picker or by a share. */
+type CachedFile = {
+  readonly uri: string;
+  readonly name: string | null;
+  readonly mimeType: string | null;
+};
+
+/** What a picker or a share brought, and what it already left out. */
+type LoadedFiles = { readonly files: readonly CachedFile[]; readonly report: ImportReport };
+
 /** DigiLocker's own site; on a phone with the DigiLocker app, Android may open the app. */
 const DIGILOCKER_URL = 'https://www.digilocker.gov.in/';
 
@@ -94,8 +109,11 @@ export default function ImportRoute() {
     preset?: string;
     type?: string;
     from?: string;
+    shared?: string;
   }>();
   const continuing = params.continue === '1';
+  /** Opened by "Share → Bharatfill" (`lib/scan/use-share-intake.ts`): a fresh upload of those files. */
+  const shared = params.shared === '1' && !continuing;
 
   // Upload starts a fresh session; coming back from review keeps the one under review.
   const started = useRef(false);
@@ -306,9 +324,13 @@ export default function ImportRoute() {
     }
   }, [openReview, roomNow, showPageLimit, t]);
 
-  /** `pdfOnly`: the DigiLocker / e-Aadhaar choice, which offers PDFs alone. */
-  const pickFiles = useCallback(
-    async (pdfOnly = false) => {
+  /**
+   * Adds files that are already the app's own cache copies — from the file picker, or shared
+   * from another app — to the session, one after another. `load` opens the picker (or takes the
+   * share) and says what it brought; null when the citizen backed out.
+   */
+  const importFiles = useCallback(
+    async (load: (retaking: boolean) => Promise<LoadedFiles | null>, firstBusy: ImportBusy) => {
       if (working.current) return;
       if (roomNow() <= 0) {
         showPageLimit();
@@ -317,19 +339,16 @@ export default function ImportRoute() {
       const retaking = getSession().retakeId !== null;
 
       working.current = true;
-      setBusy('picking');
+      setBusy(firstBusy);
       let report: ImportReport = EMPTY_IMPORT_REPORT;
       let firstPageId: string | undefined;
       try {
-        const picked = await DocumentPicker.getDocumentAsync({
-          type: pdfOnly && pdfAvailable ? [PDF_MIME_TYPE] : pickerMimeTypes(pdfAvailable),
-          multiple: !retaking && roomNow() > 1,
-          copyToCacheDirectory: true,
-        });
-        if (picked.canceled) return;
+        const loaded = await load(retaking);
+        if (!loaded) return;
         setBusy('reading');
+        report = loaded.report;
 
-        const files = picked.assets.map((asset) => ({ ...asset, uri: toFileUri(asset.uri) }));
+        const { files } = loaded;
         for (const [index, file] of files.entries()) {
           // Every copy is the app's own, in its cache: deleted however this file ends.
           if (!mounted.current) {
@@ -400,6 +419,49 @@ export default function ImportRoute() {
     },
     [openReview, pdfAvailable, readPdf, roomNow, showPageLimit, showReport, t],
   );
+
+  /** `pdfOnly`: the DigiLocker / e-Aadhaar choice, which offers PDFs alone. */
+  const pickFiles = useCallback(
+    (pdfOnly = false) =>
+      importFiles(async (retaking) => {
+        const picked = await DocumentPicker.getDocumentAsync({
+          type: pdfOnly && pdfAvailable ? [PDF_MIME_TYPE] : pickerMimeTypes(pdfAvailable),
+          multiple: !retaking && roomNow() > 1,
+          copyToCacheDirectory: true,
+        });
+        if (picked.canceled) return null;
+        return {
+          files: picked.assets.map((asset) => ({
+            uri: toFileUri(asset.uri),
+            name: asset.name,
+            mimeType: asset.mimeType ?? null,
+          })),
+          report: EMPTY_IMPORT_REPORT,
+        };
+      }, 'picking'),
+    [importFiles, pdfAvailable, roomNow],
+  );
+
+  /** "Share → Bharatfill": the files another app sent, copied into the cache by the share. */
+  const takeShared = useCallback(
+    () =>
+      importFiles(async () => {
+        const intake = await takeSharedFiles(Paths.cache.uri);
+        return {
+          files: intake.files,
+          report: withShareSkipped(EMPTY_IMPORT_REPORT, intake.skipped),
+        };
+      }, 'reading'),
+    [importFiles],
+  );
+
+  // Opened by a share: take its files as soon as the fresh session is ready.
+  const tookShare = useRef(false);
+  useEffect(() => {
+    if (!shared || tookShare.current) return;
+    tookShare.current = true;
+    void takeShared();
+  }, [shared, takeShared]);
 
   const leave = useCallback(() => {
     discardSession();

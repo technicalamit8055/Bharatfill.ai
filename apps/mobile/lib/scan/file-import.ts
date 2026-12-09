@@ -77,6 +77,8 @@ export type ImportReport = {
   readonly lockedUnsupported: boolean;
   /** Pages (of a PDF, or whole files) that did not fit under the page limit. */
   readonly overLimit: boolean;
+  /** Shared files over the size a share may bring in (`share-intake.ts`). */
+  readonly tooLarge: boolean;
 };
 
 export const EMPTY_IMPORT_REPORT: ImportReport = {
@@ -85,7 +87,30 @@ export const EMPTY_IMPORT_REPORT: ImportReport = {
   locked: false,
   lockedUnsupported: false,
   overLimit: false,
+  tooLarge: false,
 };
+
+/**
+ * Folds in what a share left out before Upload saw it ("Share → Bharatfill", `share-intake.ts`),
+ * so the citizen still gets one message at the end.
+ */
+export function withShareSkipped(
+  report: ImportReport,
+  skipped: {
+    readonly unsupported: number;
+    readonly tooLarge: number;
+    readonly unreadable: number;
+    readonly overLimit: number;
+  },
+): ImportReport {
+  return {
+    ...report,
+    unsupported: report.unsupported || skipped.unsupported > 0,
+    tooLarge: report.tooLarge || skipped.tooLarge > 0,
+    unreadable: report.unreadable || skipped.unreadable > 0,
+    overLimit: report.overLimit || skipped.overLimit > 0,
+  };
+}
 
 export type ImportReportMessage = {
   readonly key: string;
@@ -106,6 +131,7 @@ export function importReportMessages(
   }
   if (report.lockedUnsupported) messages.push({ key: 'importFiles.report.lockedUnsupported' });
   if (report.locked) messages.push({ key: 'importFiles.report.locked' });
+  if (report.tooLarge) messages.push({ key: 'importFiles.report.tooLarge' });
   if (report.unreadable) messages.push({ key: 'importFiles.report.unreadable' });
   if (report.unsupported) messages.push({ key: 'importFiles.report.unsupported' });
   return messages;

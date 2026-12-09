@@ -1,4 +1,4 @@
-# @assistigo/mobile — Bharatfill Citizen App
+# @assistigo/mobile — BharatDoc (citizen app)
 
 Expo + Expo Router app for citizens: a document scanner and a personal vault that a CSC /
 cyber cafe operator can read from during form filling.
@@ -8,8 +8,9 @@ on-device vault, export and the app lock work on the phone; sign-in, cloud sync,
 Delete account are built but switched off unless the build sets the cloud values (below); the
 operator bridge and consent controls do not exist yet. Scan quality work: `docs/SCANNER_VFLAT_QUALITY_PLAN.md`.
 
-The app name is **Bharatfill** (`app.json`, `app.name` in `messages/`); the splash, onboarding
-and sign-in artwork spell the wordmark **BharatDoc** (`splash.brandPrimary` + `brandAccent`).
+The app name is **BharatDoc** (`app.json`, `app.name` in `messages/`; the splash wordmark is
+`splash.brandPrimary` + `brandAccent`). It is made by Bharatfill, the company and operator product;
+package `ai.bharatfill.citizen` and scheme `bharatfill` are internal and unchanged.
 
 ## Run
 
@@ -47,13 +48,26 @@ layouts can be reviewed. Release builds never show it.
 | :-------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
 | Scanner, review, save, vault, details, export, expiry reminders | Real, on-device                                                                                                                                                                        | Vault shows sample documents while the phone's vault is empty (`components/vault/demo.tsx`) |
 | Home                                                            | Counts per category and recent documents from the vault; no name (no profile)                                                                                                          | Sample dashboard while the vault is empty (`components/home/demo.tsx`)                      |
-| Connect / nearby centres                                        | No centres (no directory, no location)                                                                                                                                                 | Sample centres (`components/connect/demo.tsx`)                                              |
+| Connect / nearby centres                                        | Cloud builds: CSC centres near the phone's location (Google Places via the dashboard) on a live map, with directions, call, opening alerts and Connect                                 | Sample centres (`components/connect/demo.tsx`) when no cloud is configured                  |
 | Profile                                                         | Cloud builds: the signed-in name and number, Personal Information (edit name, Delete account) and Log out; otherwise the signed-out card. Language, Security (app lock) and About work | Sample account (`components/profile/demo.ts`) when no cloud is configured                   |
 | Mobile number / OTP / profile setup                             | Screens and validation only; Get OTP says SMS is not available                                                                                                                         | A dev-only demo number walks the flow through OTP → profile → security; no code is checked  |
 | Security setup                                                  | Offline builds: opens App lock set-up; cloud builds: the Vault PIN                                                                                                                     | —                                                                                           |
 
-Every tap on something not built (notifications, directions, calling, Connect & Share, access
-history, plans, …) shows a "coming soon" alert; nothing is read or sent.
+Every tap on something not built (plans, dark mode) shows a "coming soon" alert; nothing is
+read or sent.
+
+## Nearby CSC centres (Connect)
+
+Location is asked for only when the citizen taps "Use my current location" (or read silently if
+they allowed it before). The phone rounds it to 0.01° (about 1.1 km) and calls the dashboard's
+public `GET /api/citizen/centres/nearby`, which asks Google Places (New) Text Search with the
+server-only `GOOGLE_PLACES_API_KEY`, caches each grid square for an hour and rate-limits callers.
+Exact distances are measured on the phone. Directions open Google Maps; Call opens the dialler
+after a confirm; "Notify me" schedules one local notification for the next opening.
+
+The live map needs a Maps SDK for Android key at build time: set `GOOGLE_MAPS_ANDROID_API_KEY`
+(EAS environment variable, or `apps/mobile/.env`) and make a new dev build — `expo-location` and
+`react-native-maps` are native modules. Without the key the finder draws its illustrated map.
 
 ## Scanner
 
@@ -287,16 +301,50 @@ dashboard, Connect / nearby search / centre details / saved centres — and the 
 each screen. OpenCV, the camera, encryption and the file system are not exercised by tests; they
 need a device.
 
+## Phone sign-in (Firebase)
+
+Firebase Authentication sends the sign-in SMS and checks the code on the phone
+(`lib/auth/firebase-phone.ts`). The app then hands Firebase's ID token to
+`POST /api/citizen/auth/firebase`, which proves it with Google and returns an ordinary Supabase
+session for that number's citizen account, so sync, restore, sign-out and RLS are unchanged.
+Firebase is signed out straight after. On Android the number is often verified with no typing
+(instant verification or SMS auto-read); the OTP screen then carries on by itself.
+
+One-time setup:
+
+1. Firebase console → add a project (or use one) → **Authentication → Sign-in method → Phone:
+   enable**. Under **Settings → SMS region policy**, allow India only.
+2. **Project settings → Your apps → Add app → Android**, package `ai.bharatfill.citizen`. Add the
+   SHA-1 **and** SHA-256 of every key that signs the app: the debug keystore
+   (`cd android && ./gradlew signingReport`), the EAS/upload key (`eas credentials`) and, for Play
+   builds, the Play **app signing** key (Play Console → Test and release → App integrity).
+   Missing fingerprints show up as "We could not send a code to this number" (Firebase
+   `app-not-authorized` / `missing-client-identifier` in the dev console).
+3. In Google Cloud for the same project, enable the **Play Integrity API** (Firebase uses it to
+   check that requests come from this app; without it Firebase falls back to a reCAPTCHA page).
+4. Download `google-services.json` to `apps/mobile/google-services.json` (or set
+   `GOOGLE_SERVICES_JSON` to its path; for EAS, upload it as a "file" environment variable with
+   that name). It is not a secret. `app.config.ts` adds the Firebase plugin only when it exists.
+5. Rebuild the native app: `npx expo prebuild --clean -p android`, then build as usual (on this
+   PC, re-add the CMake staging-directory fix to `android/build.gradle` after prebuild).
+6. Set `FIREBASE_PROJECT_ID` (the file's `project_id`) on the dashboard deployment.
+
+For testing without SMS, add test numbers in the 99000 range under **Authentication → Sign-in
+method → Phone → Phone numbers for testing**. iOS is not set up: it needs
+`GoogleService-Info.plist`, `expo-build-properties` with `useFrameworks: "static"` and APNs.
+
 ## Not built yet
 
 - **Cloud sign-in is built but switched off by default.** With the three `EXPO_PUBLIC_*` values
   in `.env.example` set, registration is real (docs/VAULT_BRIDGE_DESIGN.md §3): phone OTP
-  through Supabase Auth (`lib/cloud/auth-client.ts`), name + language, then a 4-digit Vault PIN
+  through Firebase (see "Phone sign-in (Firebase)" below) or, in a build without
+  `google-services.json`, Supabase Auth's own SMS (`lib/cloud/phone-sign-in.ts`), name +
+  language, then a 4-digit Vault PIN
   and consent, which creates the account through `POST /api/citizen/account` and stores the
   vault's document key in SecureStore. A number that already has a vault, on a phone without
   its key, goes to the Vault PIN unlock (`app/(auth)/restore.tsx`). Without the values the app
-  is offline-only, as before. Needs an SMS sender on the Supabase project (or test OTPs for
-  numbers in the 99000 range) and `VAULT_MASTER_KEY` on the dashboard.
+  is offline-only, as before. Needs Firebase (below) or an SMS sender on the Supabase project,
+  and `VAULT_MASTER_KEY` on the dashboard.
 - **Old-phone approval and the 7-day restore hold** (design §3.3): named on the restore screen,
   not built.
 - **App lock on a device**: built and unit-tested, not yet run on a phone. Check the system

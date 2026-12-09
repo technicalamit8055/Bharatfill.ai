@@ -19,6 +19,7 @@ import type {
   SearchArea,
 } from '../../lib/connect/connect-screen';
 import { offsetCoordinates } from '../../lib/connect/nearby-search';
+import { periodsFromSummary } from '../../lib/connect/opening-hours';
 
 const AREA: SearchArea = {
   label: 'Arrah, Bhojpur, Bihar',
@@ -32,7 +33,10 @@ const WEEKDAYS_9_TO_6: OpeningHours = {
   closes: '18:00',
 };
 
-type DemoCentre = Omit<NearbyCentre, 'coordinates' | 'photos' | 'region'> & {
+type DemoCentre = Omit<
+  NearbyCentre,
+  'coordinates' | 'photos' | 'region' | 'periods' | 'mapsUrl' | 'source'
+> & {
   readonly bearingDegrees: number;
   readonly hasPhoto: boolean;
 };
@@ -125,6 +129,10 @@ export function demoNearbyCentres(): NearbyCentres {
       region: 'Bhojpur, Bihar',
       coordinates: offsetCoordinates(AREA.origin, centre.distanceMeters, bearingDegrees),
       photos: hasPhoto ? [photo] : [],
+      periods: centre.hours ? periodsFromSummary(centre.hours) : null,
+      mapsUrl: null,
+      source: 'sample' as const,
     })),
+    here: null,
   };
 }

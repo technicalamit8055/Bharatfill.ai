@@ -53,6 +53,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { detailServices, fullAddress, hoursLines } from '../../lib/connect/centre-details';
+import { weeklyLines } from '../../lib/connect/opening-hours';
 import {
   type CscOffering,
   distanceMessage,
@@ -116,7 +117,13 @@ export function CentreDetailsScreen({
   const [expanded, setExpanded] = useState(false);
 
   const distance = distanceMessage(centre.distanceMeters);
-  const status = t(centre.openNow ? 'connect.nearby.openNow' : 'connect.finder.closedNow');
+  const status = t(
+    centre.openNow === null
+      ? 'connect.nearby.hoursUnknown'
+      : centre.openNow
+        ? 'connect.nearby.openNow'
+        : 'connect.finder.closedNow',
+  );
   const hours = hoursLines(centre.hours, t);
   const services = detailServices(centre.offerings, expanded);
   const canExpand = expanded || services.hidden > 0;
@@ -253,7 +260,13 @@ export function CentreDetailsScreen({
               icon={Clock}
               tint={palette.details.hours}
               title={t('connect.centre.hours')}
-              lines={hours ? [hours.days, hours.times] : [t('connect.centre.notListed')]}
+              lines={
+                hours
+                  ? [hours.days, hours.times]
+                  : centre.periods
+                    ? weeklyLines(centre.periods, t)
+                    : [t('connect.centre.notListed')]
+              }
             />
             <View style={styles.infoDivider} />
             <InfoColumn

@@ -59,6 +59,10 @@ function RootNavigator() {
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         <Stack.Screen
+          name="safe-share"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
           name="checklist"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />

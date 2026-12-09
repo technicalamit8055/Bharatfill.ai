@@ -14,6 +14,35 @@ export const asset = (file: string): string =>
     ? chrome.runtime.getURL(`icons/${file}`)
     : `icons/${file}`;
 
+/** Bundled illustrations, made for the panel (public/illustrations). Decorative only. */
+export type IllustrationName = 'read-form' | 'connect' | 'form-filled' | 'no-matches';
+
+const illustrationUrl = (name: IllustrationName): string =>
+  typeof chrome !== 'undefined' && chrome.runtime?.getURL
+    ? chrome.runtime.getURL(`illustrations/${name}.webp`)
+    : `illustrations/${name}.webp`;
+
+export function Illustration({
+  name,
+  className = '',
+  maxWidth,
+}: {
+  name: IllustrationName;
+  className?: string;
+  maxWidth?: number;
+}) {
+  return (
+    <img
+      className={`illustration ${className}`.trim()}
+      src={illustrationUrl(name)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      style={maxWidth ? { maxWidth } : undefined}
+    />
+  );
+}
+
 /** Full logo lockup — mark plus "Bharatfill.ai" and the tagline. */
 export function Wordmark({ height = 36, className = '' }: { height?: number; className?: string }) {
   return (
@@ -43,14 +72,26 @@ export function Mark({ size = 22, className = '' }: { size?: number; className?:
 /**
  * Header used by both surfaces. Renders the logo lockup and optional right-aligned metadata/badges.
  */
-export function Header({ title, right }: { title?: string; right?: ReactNode }) {
+export function Header({
+  title,
+  subtitle,
+  right,
+}: {
+  title?: string;
+  /** Shown under the title in the compact header — the centre's name. */
+  subtitle?: string | null;
+  right?: ReactNode;
+}) {
   return (
     <header className="app-header">
       <div className="brand">
         {title ? (
           <>
-            <Mark size={20} />
-            <h1 className="truncate">{title}</h1>
+            <Mark size={subtitle ? 30 : 20} />
+            <span className="brand-text">
+              <h1 className="truncate">{title}</h1>
+              {subtitle ? <span className="brand-sub truncate">{subtitle}</span> : null}
+            </span>
           </>
         ) : (
           <Wordmark height={36} />
@@ -120,7 +161,10 @@ export const PlugIcon = ({ size = 14, className }: IconProps) =>
 
 export const ScanIcon = ({ size = 14, className }: IconProps) =>
   svg(size, className, [
-    <path key="a" d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />,
+    <path
+      key="a"
+      d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"
+    />,
     <path key="b" d="M8 12h8" />,
   ]);
 
@@ -199,7 +243,10 @@ export const PaperclipIcon = ({ size = 14, className }: IconProps) =>
 
 export const FolderIcon = ({ size = 14, className }: IconProps) =>
   svg(size, className, [
-    <path key="a" d="M4 7a2 2 0 0 1 2-2h3l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" />,
+    <path
+      key="a"
+      d="M4 7a2 2 0 0 1 2-2h3l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"
+    />,
     <path key="b" d="M4 10h16" />,
   ]);
 
@@ -209,3 +256,79 @@ export const ImageIcon = ({ size = 14, className }: IconProps) =>
     <circle key="b" cx="9.5" cy="9.5" r="1.5" />,
     <path key="c" d="m5 17 4.5-4.5L13 16l2.5-2.5L19 17" />,
   ]);
+
+export const UserIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <circle key="h" cx="12" cy="8" r="4" />,
+    <path key="b" d="M4 21a8 8 0 0 1 16 0" />,
+  ]);
+
+export const PencilIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <path key="a" d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />,
+    <path key="b" d="m13.5 6.5 4 4" />,
+  ]);
+
+export const DotsIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <circle key="a" cx="12" cy="5" r="1.4" />,
+    <circle key="b" cx="12" cy="12" r="1.4" />,
+    <circle key="c" cx="12" cy="19" r="1.4" />,
+  ]);
+
+export const LogoutIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <path key="a" d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />,
+    <path key="b" d="M10 17l-5-5 5-5" />,
+    <path key="c" d="M5 12h11" />,
+  ]);
+
+export const GlobeIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <circle key="c" cx="12" cy="12" r="9" />,
+    <path key="a" d="M3 12h18" />,
+    <path key="b" d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" />,
+  ]);
+
+export const LockIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <rect key="a" x="5" y="11" width="14" height="10" rx="2" />,
+    <path key="b" d="M8 11V8a4 4 0 0 1 8 0v3" />,
+  ]);
+
+export const PhoneIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <rect key="a" x="7" y="2" width="10" height="20" rx="2" />,
+    <path key="b" d="M11 18h2" />,
+  ]);
+
+export const IdCardIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <rect key="a" x="3" y="5" width="18" height="14" rx="2.5" />,
+    <circle key="b" cx="9" cy="11" r="2" />,
+    <path key="c" d="M6 16a3 3 0 0 1 6 0" />,
+    <path key="d" d="M14.5 10h3.5M14.5 13.5h3.5" />,
+  ]);
+
+export const GradCapIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <path key="a" d="M2 9.5 12 5l10 4.5-10 4.5L2 9.5Z" />,
+    <path key="b" d="M6 11.5V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.5" />,
+    <path key="c" d="M22 9.5V14" />,
+  ]);
+
+export const SignatureIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <path key="a" d="M3 17c2.5 0 3.5-9 6-9s-1 9 1.5 9 2.5-5 4.5-5 1 4 3 4 2-1.5 3-1.5" />,
+    <path key="b" d="M3 21h18" />,
+  ]);
+
+export const PortraitIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [
+    <rect key="a" x="4" y="3" width="16" height="18" rx="2.5" />,
+    <circle key="b" cx="12" cy="10" r="3" />,
+    <path key="c" d="M7 18a5 5 0 0 1 10 0" />,
+  ]);
+
+export const FlagIcon = ({ size = 14, className }: IconProps) =>
+  svg(size, className, [<path key="a" d="M5 21V4" />, <path key="b" d="M5 4h11l-2 4 2 4H5" />]);

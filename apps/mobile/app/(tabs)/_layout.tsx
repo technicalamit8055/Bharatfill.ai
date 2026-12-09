@@ -15,6 +15,7 @@ import { AppTabBar } from '../../components/navigation/AppTabBar';
 import { useVaultSync } from '../../lib/cloud/use-vault-sync';
 import { useOpportunityUpkeep } from '../../lib/opportunities/use-opportunities';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
+import { useShareIntake } from '../../lib/scan/use-share-intake';
 import { readAppSettings, updateAppSettings } from '../../lib/settings/settings-storage';
 import { useTheme } from '../../theme';
 
@@ -34,6 +35,9 @@ export default function TabsLayout() {
 
   // Scheme dates, and the alerts that follow them.
   useOpportunityUpkeep();
+
+  // "Share → Bharatfill" from WhatsApp, Files or the gallery opens Upload with those files.
+  useShareIntake();
 
   return (
     <>

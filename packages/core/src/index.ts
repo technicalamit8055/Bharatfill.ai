@@ -26,6 +26,8 @@ export * from './portal-credentials';
 
 export * from './citizen-vault';
 
+export * from './centres/nearby';
+
 export * from './documents/types';
 
 export * from './document-drop';

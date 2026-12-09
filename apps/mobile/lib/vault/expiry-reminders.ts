@@ -130,6 +130,35 @@ export async function scheduleSchemeNotification(
   });
 }
 
+const CENTRE_CHANNEL_ID = 'centre-alerts';
+
+/**
+ * Schedules a "centre is open now" alert under the caller's id, so asking again for the same
+ * centre replaces it. Its copy names the centre (a public business), never a document.
+ */
+export async function scheduleCentreNotification(
+  id: string,
+  at: Date,
+  copy: ReminderCopy,
+): Promise<void> {
+  const Notifications = await notifications();
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CENTRE_CHANNEL_ID, {
+      name: copy.channelName,
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
+  await Notifications.scheduleNotificationAsync({
+    identifier: id,
+    content: { title: copy.title, body: copy.body },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: at,
+      channelId: CENTRE_CHANNEL_ID,
+    },
+  });
+}
+
 /** Every pending notification whose id starts with `prefix`, as the phone itself lists them. */
 export async function cancelScheduledByPrefix(prefix: string): Promise<void> {
   const Notifications = await notifications();

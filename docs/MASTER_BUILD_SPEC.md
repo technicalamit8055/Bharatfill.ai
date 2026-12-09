@@ -547,7 +547,7 @@ Built surfaces (as of 2026-09-27):
 5. **Vault tab** — search, folders, recent, starred, sort, list/grid view; AES-256-GCM encrypted index (device keystore).
 6. **Document Detail** — viewer, rename, tags, move, delete, star; export as multi-page PDF via share / save / print.
 7. **Save Document** — name, type, folder, tags, expiry date before committing to the vault.
-8. **Connect tab** — nearby-centre and QR screens (UI only; no directory in release builds).
+8. **Connect tab** — nearby CSC finder on a live map from the phone's location (rounded to ~1 km; Google Places via the dashboard, 2026-12-09), directions, call, opening alerts, centre details.
 9. **Profile tab** — account card and language switch; local expiry reminders.
 
 Added by the product owner (2026-11-30):
@@ -561,6 +561,13 @@ Added by the product owner (2026-11-30):
   Lock-screen text names no document and no scheme.
 - **Notification & Activity Inbox** — centre access, document expiry, files a centre added and
   the scheme alerts asked for.
+
+Added by the product owner (2026-12-03):
+
+- **Share → Bharatfill** — PDFs and photos shared from WhatsApp, Files or the gallery open
+  Upload directly (Android).
+- **Safe Share** — a copy stamped with its purpose and date, with the Aadhaar number optionally
+  covered except its last four digits; made on the phone, flattened into the picture.
 
 Pending before cloud-connected release:
 

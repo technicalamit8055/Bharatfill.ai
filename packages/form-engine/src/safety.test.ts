@@ -142,6 +142,37 @@ describe('safety — payment fields are never autofilled in the MVP', () => {
     );
     expect(isPaymentField({ name: 'ifsc', labelText: 'IFSC code' })).toBe(false);
   });
+
+  it.each([
+    { labelText: 'Ration Card Number' },
+    { name: 'rationCardNumber' },
+    { name: 'rationcardno' },
+    { labelText: 'राशन कार्ड संख्या' },
+    { labelText: 'राशन कार्ड नंबर' },
+    { labelText: 'Aadhaar Card Number' },
+    { labelText: 'आधार कार्ड नंबर' },
+    { labelText: 'Job Card No' },
+    { labelText: 'जॉब कार्ड संख्या' },
+    { labelText: 'Voter Card Number' },
+    { labelText: 'e-Shram Card Number' },
+    { labelText: 'Ayushman Card Number' },
+  ])('does not flag the government identity card %o as payment', (field) => {
+    expect(isPaymentField(field)).toBe(false);
+    expect(classifyField(field)).toBe('normal');
+  });
+
+  it.each([
+    // The identity-card phrase never hides another payment signal in the same box.
+    { labelText: 'Ration Card Number', nearbyText: 'Debit card' },
+    { labelText: 'Card Number', nearbyText: 'Aadhaar Card Number' },
+    { labelText: 'Aadhaar Card Number', name: 'cvv' },
+    { labelText: 'Kisan Credit Card Number' },
+    { labelText: 'RuPay Card Number' },
+    { labelText: 'कार्ड नंबर', nearbyText: 'राशन कार्ड नंबर' },
+  ])('still flags %o as payment', (field) => {
+    expect(isPaymentField(field)).toBe(true);
+    expect(isFillable(classifyField(field))).toBe(false);
+  });
 });
 
 describe('safety — submit controls are never clicked', () => {

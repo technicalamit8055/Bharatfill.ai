@@ -31,6 +31,8 @@ export type ConnectScreenProps = {
   readonly onFindNearby: () => void;
   readonly onViewMap: () => void;
   readonly onOpenCentre: (centre: NearbyCentre) => void;
+  readonly onUseLocation: () => void;
+  readonly onOpenSettings: () => void;
 };
 
 export function ConnectScreen({
@@ -40,6 +42,8 @@ export function ConnectScreen({
   onFindNearby,
   onViewMap,
   onOpenCentre,
+  onUseLocation,
+  onOpenSettings,
 }: ConnectScreenProps) {
   const { t } = useTranslation();
   const { width: windowWidth } = useWindowDimensions();
@@ -75,6 +79,8 @@ export function ConnectScreen({
             nearby={nearby}
             onViewMap={onViewMap}
             onOpenCentre={onOpenCentre}
+            onUseLocation={onUseLocation}
+            onOpenSettings={onOpenSettings}
           />
 
           <View style={styles.section}>

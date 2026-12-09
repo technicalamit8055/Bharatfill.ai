@@ -60,7 +60,8 @@ export class ExportUnavailableError extends Error {
   }
 }
 
-function loadPrint(): Promise<typeof PrintModule> {
+/** The print module, loaded only when used; throws `ExportUnavailableError` without it. */
+export function loadPrint(): Promise<typeof PrintModule> {
   if (requireOptionalNativeModule('ExpoPrint') === null) throw new ExportUnavailableError();
   return import('expo-print');
 }
@@ -213,12 +214,13 @@ export async function shareDocument(
 }
 
 /**
- * Opens the share sheet with a JPEG made in memory (Export for a form, `portal-export.ts`):
- * written once into the export folder and deleted as soon as the sheet closes, like Share.
+ * Opens the share sheet with a file made in memory (Export for a form, Safe Share): written once
+ * into the export folder and deleted as soon as the sheet closes, like Share.
  */
-export async function shareJpegBytes(
+export async function shareFileBytes(
   bytes: Uint8Array,
   fileName: string,
+  format: { readonly mimeType: string; readonly uti: string },
   dialogTitle: string,
 ): Promise<void> {
   const Sharing = await loadSharing();
@@ -230,13 +232,22 @@ export async function shareJpegBytes(
     const file = new File(directory, fileName);
     file.write(bytes);
     await Sharing.shareAsync(file.uri, {
-      mimeType: 'image/jpeg',
-      UTI: 'public.jpeg',
+      mimeType: format.mimeType,
+      UTI: format.uti,
       dialogTitle,
     });
   } finally {
     clearExports();
   }
+}
+
+/** Opens the share sheet with a JPEG made in memory (Export for a form, `portal-export.ts`). */
+export function shareJpegBytes(
+  bytes: Uint8Array,
+  fileName: string,
+  dialogTitle: string,
+): Promise<void> {
+  return shareFileBytes(bytes, fileName, { mimeType: 'image/jpeg', uti: 'public.jpeg' }, dialogTitle);
 }
 
 /** One page decrypted into memory, as base64 — for Export for a form. */

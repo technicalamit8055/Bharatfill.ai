@@ -6,11 +6,14 @@ import {
   ArrowIcon,
   ExternalIcon,
   Header,
+  LogoutIcon,
   PlugIcon,
   ScanIcon,
   ShieldIcon,
   Wordmark,
 } from '../shared/Brand';
+import { copyFor, saveLocale, toLocale, type Locale } from '../shared/i18n';
+import { LanguageToggle, OverflowMenu } from '../shared/PanelChrome';
 import type { CustomerSummary, SessionState } from '../shared/messages';
 
 /** Popup (spec §7.4.1): connection status, customer selection, and a way into the side panel. */
@@ -18,10 +21,12 @@ export function Popup() {
   const [session, setSession] = useState<SessionState | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const [locale, setLocale] = useState<Locale>('en');
 
   const refresh = useCallback(async () => {
     const response = await send<SessionState>({ type: 'GET_SESSION' });
     setSession(response.ok ? response.data : null);
+    if (response.ok) setLocale(toLocale(response.data.locale));
     setLoading(false);
   }, []);
 
@@ -36,6 +41,18 @@ export function Popup() {
     return () => window.removeEventListener('focus', onFocus);
   }, [refresh]);
 
+  // `ui.css` gives Devanagari a taller line-height via `html[lang='hi'] body` (spec §20.3).
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const copy = copyFor(locale);
+
+  const changeLocale = (next: Locale) => {
+    setLocale(next);
+    void saveLocale(next);
+  };
+
   const selectCustomer = async (customer: CustomerSummary) => {
     await send({ type: 'SELECT_CUSTOMER', customer });
     await refresh();
@@ -49,13 +66,17 @@ export function Popup() {
     }
   };
 
+  const languageToggle = (
+    <LanguageToggle locale={locale} label={copy.language} onChange={changeLocale} />
+  );
+
   if (loading) {
     return (
       <div className="app">
         <Header />
         <div className="panel row muted small">
           <span className="spinner spinner-ink" />
-          Checking your connection…
+          {copy.checkingConnection}
         </div>
       </div>
     );
@@ -65,20 +86,21 @@ export function Popup() {
     return (
       <div className="app">
         <div className="panel stack" style={{ paddingTop: 18 }}>
-          <Wordmark height={44} />
+          <div className="spread">
+            <Wordmark height={44} />
+            {languageToggle}
+          </div>
 
           <div>
-            <h1 style={{ fontSize: 17, marginTop: 8 }}>
-              Fill any form in <span className="gradient-text">one click</span>
-            </h1>
+            <h1 className="hero-title">{copy.connectTitle}</h1>
             <p className="small muted" style={{ marginTop: 4 }}>
-              Connect your Bharatfill account to fill forms from a saved customer profile.
+              {copy.connectBody}
             </p>
           </div>
 
           <button
             type="button"
-            className="btn-primary btn-block"
+            className="btn-primary btn-block btn-lg"
             disabled={connecting}
             onClick={() => {
               setConnecting(true);
@@ -88,29 +110,26 @@ export function Popup() {
             {connecting ? (
               <>
                 <span className="spinner" />
-                Waiting for the dashboard…
+                {copy.connectWaiting}
               </>
             ) : (
               <>
-                <PlugIcon size={15} />
-                Connect account
-                <ArrowIcon size={14} />
+                <PlugIcon size={16} />
+                {copy.connectButton}
+                <ArrowIcon size={15} />
               </>
             )}
           </button>
 
           {connecting ? (
             <p className="tiny muted" style={{ textAlign: 'center' }}>
-              Approve the connection in the tab that just opened, then come back here.
+              {copy.connectApprove}
             </p>
           ) : null}
 
           <div className="notice notice-info">
-            <ShieldIcon size={13} />
-            <span>
-              You sign in on the Bharatfill dashboard. Your password is never typed into this
-              extension.
-            </span>
+            <ShieldIcon size={14} />
+            <span>{copy.safeBody}</span>
           </div>
         </div>
       </div>
@@ -122,70 +141,65 @@ export function Popup() {
   return (
     <div className="app">
       <Header
+        title="Bharatfill"
+        subtitle={session.organizationName}
         right={
-          <span className="badge badge-ok">
-            <span className="dot live-dot" />
-            Connected
-          </span>
+          <div className="row" style={{ gap: 4 }}>
+            {languageToggle}
+            <OverflowMenu
+              label={copy.moreOptions}
+              items={[
+                {
+                  label: copy.openDashboard,
+                  icon: <ExternalIcon size={14} />,
+                  onSelect: () => void send({ type: 'OPEN_DASHBOARD' }),
+                },
+                {
+                  label: copy.disconnect,
+                  icon: <LogoutIcon size={14} />,
+                  tone: 'danger',
+                  onSelect: () =>
+                    void (async () => {
+                      await send({ type: 'DISCONNECT' });
+                      await refresh();
+                    })(),
+                },
+              ]}
+            />
+          </div>
         }
       />
 
       <div className="panel stack">
-        <div className="spread">
-          <span className="small strong truncate">{session.organizationName}</span>
-          <span className="badge badge-muted">{session.role}</span>
-        </div>
-
-        <CustomerPicker selected={session.selectedCustomer} onSelect={selectCustomer} />
+        <CustomerPicker
+          selected={session.selectedCustomer}
+          onSelect={selectCustomer}
+          copy={copy}
+        />
 
         {!session.canFill ? (
           <div className="notice notice-warn">
-            <AlertIcon size={13} />
-            <span>Your role can view customers but not fill forms.</span>
+            <AlertIcon size={14} />
+            <span>{copy.roleCannotFill}</span>
           </div>
         ) : null}
 
         <button
           type="button"
-          className="btn-primary btn-block"
+          className="btn-primary btn-block btn-lg"
           disabled={!ready}
           onClick={() => void openSidePanel()}
         >
-          <ScanIcon size={15} />
-          Detect fields on this page
+          <ScanIcon size={17} />
+          {copy.startFilling}
+          <ArrowIcon size={15} />
         </button>
 
         {!session.selectedCustomer && session.canFill ? (
           <p className="tiny muted" style={{ textAlign: 'center' }}>
-            Pick a customer to enable detection.
+            {copy.pickCustomerToStart}
           </p>
         ) : null}
-
-        <hr className="divider" />
-
-        <div className="spread">
-          <button
-            type="button"
-            className="btn-ghost small"
-            onClick={() => void send({ type: 'OPEN_DASHBOARD' })}
-          >
-            <span className="row" style={{ gap: 6 }}>
-              <ExternalIcon size={13} />
-              Open dashboard
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="btn-danger-ghost tiny"
-            onClick={async () => {
-              await send({ type: 'DISCONNECT' });
-              await refresh();
-            }}
-          >
-            Disconnect
-          </button>
-        </div>
       </div>
     </div>
   );

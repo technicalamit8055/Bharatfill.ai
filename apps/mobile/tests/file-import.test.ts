@@ -76,6 +76,7 @@ describe('importReportMessages', () => {
           locked: true,
           lockedUnsupported: true,
           overLimit: true,
+          tooLarge: true,
         },
         24,
       ),
@@ -83,6 +84,7 @@ describe('importReportMessages', () => {
       { key: 'importFiles.report.overLimit', values: { max: 24 } },
       { key: 'importFiles.report.lockedUnsupported' },
       { key: 'importFiles.report.locked' },
+      { key: 'importFiles.report.tooLarge' },
       { key: 'importFiles.report.unreadable' },
       { key: 'importFiles.report.unsupported' },
     ]);

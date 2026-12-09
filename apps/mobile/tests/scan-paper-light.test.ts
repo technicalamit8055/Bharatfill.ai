@@ -148,6 +148,104 @@ describe('light print against shadow', () => {
   });
 });
 
+describe('deep and hard shadows near the page edge', () => {
+  // Grids as `estimatePaperLight` gets them, paper at 220. A shadow is evened out when the
+  // estimate follows the page there, within a few levels.
+  const PAPER = 220;
+  const ramp = (t: number) => {
+    const c = Math.min(1, Math.max(0, t));
+    return c * c * (3 - 2 * c);
+  };
+  const followed = (page: GrayImage, light: GrayImage, x: number, y: number) =>
+    Math.abs(at(light, x, y) - at(page, x, y));
+
+  it('whitens a deep shadow fading in from the edge, so it leaves no grey patch', () => {
+    // Half the light at the right edge, fading in over 20 cells.
+    const page = image(180, 240, (x) => PAPER * (1 - 0.5 * ramp((x - 120) / 20)));
+    const light = estimatePaperLight(page);
+    expect(followed(page, light, 175, 120)).toBeLessThanOrEqual(5);
+    expect(followed(page, light, 150, 30)).toBeLessThanOrEqual(5);
+    expect(followed(page, light, 130, 200)).toBeLessThanOrEqual(5);
+  });
+
+  it('whitens a hand’s shadow with a short fall-off, cast in from the bottom edge', () => {
+    const page = image(180, 240, (x, y) => {
+      const shade = ramp((y - 190) / 6) * ramp((x - 50) / 6) * ramp((125 - x) / 6);
+      return PAPER * (1 - 0.4 * shade);
+    });
+    const light = estimatePaperLight(page);
+    expect(followed(page, light, 88, 230)).toBeLessThanOrEqual(5);
+    expect(followed(page, light, 60, 215)).toBeLessThanOrEqual(6);
+  });
+
+  it('whitens dark corners from a lens or a lamp', () => {
+    const page = image(180, 240, (x, y) => {
+      const reach = Math.hypot(x - 90, y - 120);
+      return PAPER * (1 - 0.45 * ramp((reach - 90) / 60));
+    });
+    const light = estimatePaperLight(page);
+    expect(followed(page, light, 2, 2)).toBeLessThanOrEqual(6);
+    expect(followed(page, light, 177, 237)).toBeLessThanOrEqual(6);
+  });
+
+  it('keeps a coloured band printed right to the edge of the page', () => {
+    const page = image(180, 240, (x, y) => (x < 50 && y >= 20 && y < 40 ? PAPER * 0.45 : PAPER));
+    const light = estimatePaperLight(page);
+    expect(at(light, 10, 30)).toBeGreaterThanOrEqual(PAPER - 6);
+  });
+
+  it('keeps a faint seal a couple of cells from the edge', () => {
+    const page = image(180, 240, (x, y) => (Math.hypot(x - 20, y - 120) < 17 ? PAPER * 0.9 : PAPER));
+    const light = estimatePaperLight(page);
+    expect(at(light, 20, 120)).toBeGreaterThanOrEqual(PAPER - 4);
+    expect(at(light, 8, 120)).toBeGreaterThanOrEqual(PAPER - 4);
+  });
+});
+
+describe('soft watermarks and photos', () => {
+  const PAPER = 220;
+  /** The same small jitter every run, as a phone's sensor leaves on pooled paper. */
+  function grain(seed: number): () => number {
+    let state = seed;
+    return () => {
+      state = (state * 1103515245 + 12345) & 0x7fffffff;
+      return (state / 0x7fffffff - 0.5) * 2;
+    };
+  }
+
+  it('keeps a watermark only a few percent darker than the paper', () => {
+    const jitter = grain(11);
+    const page = image(180, 240, (x, y) => {
+      const mark = Math.hypot(x - 90, y - 120) < 40 ? 0.94 : 1;
+      return PAPER * mark + jitter();
+    });
+    const light = estimatePaperLight(page);
+    // The estimate under it is the paper's light, so dividing by it leaves the watermark.
+    expect(at(light, 90, 120)).toBeGreaterThanOrEqual(PAPER - 3);
+    expect(at(light, 115, 105)).toBeGreaterThanOrEqual(PAPER - 3);
+  });
+
+  it('keeps a shaded face inside a photo, so skin is not washed out', () => {
+    // Hair and backdrop dark; the face shaded from 0.62 at its rim to 0.85 in the middle, with
+    // a ripple of light across it.
+    const photo = (x: number, y: number) => x >= 110 && x < 160 && y >= 30 && y < 95;
+    const page = image(180, 240, (x, y) => {
+      if (!photo(x, y)) return PAPER;
+      const reach = Math.hypot((x - 135) / 16, (y - 60) / 22);
+      if (reach >= 1) return PAPER * 0.25;
+      return PAPER * (0.62 + 0.23 * (1 - reach) + 0.04 * Math.sin(x / 2));
+    });
+    const light = estimatePaperLight(page);
+    for (const [x, y] of [
+      [135, 60],
+      [128, 52],
+      [142, 70],
+    ] as const) {
+      expect(at(light, x, y)).toBeGreaterThan(PAPER - 15);
+    }
+  });
+});
+
 describe('estimatePaperLight', () => {
   it('follows light falling off across the page', () => {
     const page = image(120, 160, (x) => 230 - x * 0.8);

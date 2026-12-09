@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getCustomerField } from '@assistigo/core';
 import {
   AUTO_MATCH_REASON_LABELS,
   SKIP_REASON_LABELS,
@@ -31,11 +32,11 @@ import { RoamingAuthBanner } from '../shared/RoamingAuthBanner';
 import { PortalLoginCard } from './PortalLoginCard';
 import { DocumentPreviewModal, type PreviewTarget } from './DocumentPreviewModal';
 import { AutoFitCard, useAutoFits, type FitTarget } from './AutoFitCard';
-import { TEACH_COPY, TeachFieldCard, teachLocale } from './TeachFieldCard';
+import { TEACH_COPY, TeachFieldCard } from './TeachFieldCard';
 import {
   CustomerDocumentPickerModal,
-  DOCUMENT_TYPE_LABEL,
   attachRejection,
+  documentTypeName,
   describeAccept,
   type PickerSlot,
 } from './CustomerDocumentPickerModal';
@@ -46,17 +47,24 @@ import {
   DownloadIcon,
   ExternalIcon,
   EyeIcon,
+  FileTextIcon,
+  FlagIcon,
   FolderIcon,
   Header,
-  HelpIcon,
+  Illustration,
+  ImageIcon,
   LinkIcon,
+  LogoutIcon,
   PaperclipIcon,
+  PencilIcon,
   RefreshIcon,
   ScanIcon,
   ShieldIcon,
   SparkIcon,
   Wordmark,
 } from '../shared/Brand';
+import { copyFor, saveLocale, toLocale, type Copy, type Locale } from '../shared/i18n';
+import { LanguageToggle, OverflowMenu, Stepper } from '../shared/PanelChrome';
 import type { CustomerDocument, CustomerSummary, SessionState } from '../shared/messages';
 
 /** Faint dot grids and sparkles behind the connect screen's hero. Purely decorative. */
@@ -70,30 +78,6 @@ function ConnectDecor() {
       </defs>
       <rect x="-20" y="10" width="90" height="90" fill="url(#connect-dots)" opacity="0.5" />
       <rect x="330" y="120" width="90" height="90" fill="url(#connect-dots)" opacity="0.5" />
-      <path
-        d="M20 90 Q 90 40 180 55"
-        stroke="currentColor"
-        strokeWidth="1"
-        opacity="0.25"
-        fill="none"
-      />
-      <rect
-        x="336"
-        y="16"
-        width="30"
-        height="38"
-        rx="4"
-        fill="none"
-        stroke="currentColor"
-        opacity="0.3"
-      />
-      <path
-        d="M343 27h16M343 34h16M343 41h10"
-        stroke="currentColor"
-        strokeWidth="2"
-        opacity="0.3"
-        strokeLinecap="round"
-      />
       <path
         d="M56 18l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5Z"
         fill="currentColor"
@@ -109,88 +93,18 @@ function ConnectDecor() {
   );
 }
 
-/** How-it-works illustration: profile data flows through a lock to fill the page safely. */
-function ConnectIllustration() {
+/** The big tick on the result screen. */
+function SuccessBadge({ partial }: { partial: boolean }) {
   return (
-    <svg
-      className="connect-illustration"
-      viewBox="0 0 320 150"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <defs>
-        <linearGradient id="connect-lock-gradient" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0066ff" />
-          <stop offset="55%" stopColor="#2563eb" />
-          <stop offset="100%" stopColor="#06b6d4" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M50 120 Q 90 145 130 128"
-        stroke="var(--brand-500)"
-        strokeWidth="2"
-        strokeDasharray="4 5"
-        fill="none"
-        opacity="0.6"
-      />
-      <path
-        d="M190 128 Q 230 145 270 120"
-        stroke="var(--brand-500)"
-        strokeWidth="2"
-        strokeDasharray="4 5"
-        fill="none"
-        opacity="0.6"
-      />
-
-      <g>
-        <rect
-          x="70"
-          y="8"
-          width="180"
-          height="96"
-          rx="10"
-          fill="var(--surface)"
-          stroke="var(--line)"
-        />
-        <rect x="70" y="8" width="180" height="20" rx="10" fill="var(--line-soft)" />
-        <rect x="70" y="18" width="180" height="10" fill="var(--line-soft)" />
-        <circle cx="82" cy="18" r="2.5" fill="var(--line)" />
-        <circle cx="90" cy="18" r="2.5" fill="var(--line)" />
-        <circle cx="98" cy="18" r="2.5" fill="var(--line)" />
-        <rect x="86" y="40" width="150" height="8" rx="4" fill="var(--brand-100)" />
-        <rect x="86" y="56" width="100" height="8" rx="4" fill="var(--line-soft)" />
-        <rect x="86" y="72" width="70" height="8" rx="4" fill="var(--line-soft)" />
-        <rect x="86" y="88" width="115" height="8" rx="4" fill="var(--line-soft)" />
-      </g>
-
-      <g transform="translate(20,104)">
-        <circle cx="20" cy="20" r="22" fill="var(--brand-50)" stroke="var(--brand-100)" />
-        <circle cx="20" cy="15" r="6" fill="var(--brand-500)" />
-        <path d="M9 30c1.5-6 6-9 11-9s9.5 3 11 9" fill="var(--brand-500)" />
-      </g>
-
-      <g transform="translate(138,100)">
-        <rect x="0" y="0" width="44" height="44" rx="14" fill="url(#connect-lock-gradient)" />
-        <rect x="14" y="21" width="16" height="13" rx="3" fill="#fff" />
-        <path d="M17 21v-4a5 5 0 0 1 10 0v4" stroke="#fff" strokeWidth="2.5" fill="none" />
-      </g>
-
-      <g transform="translate(258,104)">
-        <circle cx="20" cy="20" r="22" fill="var(--brand-50)" stroke="var(--brand-100)" />
-        <path
-          d="M20 8l11 4v8c0 8-4.7 13.6-11 16-6.3-2.4-11-8-11-16v-8l11-4Z"
-          fill="var(--brand-500)"
-        />
-        <path
-          d="m14.5 20 3.6 3.6 7-7"
-          stroke="#fff"
-          strokeWidth="2"
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </g>
-    </svg>
+    <div className={`success-badge${partial ? ' success-badge-partial' : ''}`} aria-hidden="true">
+      <svg viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="30" className="success-ring" />
+        <path d="M20 33l8 8 16-17" className="success-tick" />
+      </svg>
+      <span className="spark spark-1" />
+      <span className="spark spark-2" />
+      <span className="spark spark-3" />
+    </div>
   );
 }
 
@@ -209,17 +123,36 @@ type Proposal = {
   } | null;
 };
 
-const EDUCATION_LEVEL_CHOICES: ReadonlyArray<{ level: EducationLevel; label: string }> = [
-  { level: 'class10', label: '10th' },
-  { level: 'class12', label: '12th' },
-  { level: 'graduation', label: 'Graduation' },
+const EDUCATION_LEVELS: ReadonlyArray<{
+  level: EducationLevel;
+  label: (copy: Copy) => string;
+}> = [
+  { level: 'class10', label: (copy) => copy.qual10 },
+  { level: 'class12', label: (copy) => copy.qual12 },
+  { level: 'graduation', label: (copy) => copy.qualGrad },
 ];
 
-const DOCUMENT_CATEGORY_LABEL: Record<DocumentCategory, string> = {
-  photo: 'Photo',
-  signature: 'Signature',
-  pdf: 'PDF',
-};
+function categoryLabel(category: DocumentCategory, copy: Copy): string {
+  return category === 'photo'
+    ? copy.catPhoto
+    : category === 'signature'
+      ? copy.catSignature
+      : copy.catPdf;
+}
+
+function CategoryIcon({ category }: { category: DocumentCategory | null }) {
+  return (
+    <span className={`doc-icon doc-icon-${category ?? 'other'}`} aria-hidden="true">
+      {category === 'photo' || category === 'signature' ? (
+        <ImageIcon size={16} />
+      ) : category === 'pdf' ? (
+        <FileTextIcon size={16} />
+      ) : (
+        <PaperclipIcon size={16} />
+      )}
+    </span>
+  );
+}
 
 /**
  * One upload box's chosen file, as the panel holds it before Fill.
@@ -229,7 +162,7 @@ const DOCUMENT_CATEGORY_LABEL: Record<DocumentCategory, string> = {
  * be nameable in the card even though it appears in no suggestion list. `manual` is what tells
  * the two apart — a ticked suggestion can be described from the suggestion itself, an override
  * cannot. `auto` is set only on a pick `pickAutoMatches` made when the page was read, and is
- * what the "Auto-matched" strip under the ticked row is drawn from; any click by the operator
+ * what the "Auto-matched" badges on the ticked row are drawn from; any click by the operator
  * replaces the choice with one that has no `auto`.
  */
 type AttachmentChoice = {
@@ -278,11 +211,11 @@ function formatKb(bytes: number): string {
 }
 
 /** "20–50 KB", "up to 50 KB" or "at least 20 KB" — whatever the notice actually stated. */
-function formatSizeRange(preset: DocumentPresetSummary): string | null {
+function formatSizeRange(preset: DocumentPresetSummary, copy: Copy): string | null {
   if (preset.minBytes && preset.maxBytes)
     return `${formatKb(preset.minBytes)}–${formatKb(preset.maxBytes)}`;
-  if (preset.maxBytes) return `up to ${formatKb(preset.maxBytes)}`;
-  if (preset.minBytes) return `at least ${formatKb(preset.minBytes)}`;
+  if (preset.maxBytes) return copy.sizeUpTo(formatKb(preset.maxBytes));
+  if (preset.minBytes) return copy.sizeAtLeast(formatKb(preset.minBytes));
   return null;
 }
 
@@ -292,9 +225,9 @@ function formatDimensions(preset: DocumentPresetSummary): string | null {
   return null;
 }
 
-function formatPresetConstraints(preset: DocumentPresetSummary): string {
+function formatPresetConstraints(preset: DocumentPresetSummary, copy: Copy): string {
   return [
-    formatSizeRange(preset),
+    formatSizeRange(preset, copy),
     formatDimensions(preset),
     preset.dpi ? `${preset.dpi} DPI` : null,
   ]
@@ -314,66 +247,31 @@ function ChosenFileCard({
   badge,
   clearLabel,
   onClear,
+  copy,
 }: {
   choice: AttachmentChoice;
   badge: string;
   clearLabel: string;
   onClear: () => void;
+  copy: Copy;
 }) {
   return (
-    <div className="attach-chosen">
-      <span className="attach-chosen__body">
-        <span className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
-          <span className="badge badge-brand">{badge}</span>
-          <span className="badge badge-muted">
-            {choice.kind === 'derivative' ? 'Prepared' : 'Original'}
+    <div className="file-opt is-on">
+      <span className="file-opt__main">
+        <span className="file-opt__check" aria-hidden="true">
+          <CheckIcon size={12} />
+        </span>
+        <span className="grow">
+          <span className="file-opt__name truncate">{choice.filename}</span>
+          <span className="file-opt__meta">
+            <span className="badge badge-brand">{badge}</span>
+            {choice.kind === 'derivative' ? copy.docPrepared : copy.docOriginal} ·{' '}
+            {formatKb(choice.sizeBytes)}
           </span>
         </span>
-        <span className="tiny truncate" style={{ display: 'block', marginTop: 3 }}>
-          {choice.filename} · {formatKb(choice.sizeBytes)}
-        </span>
       </span>
-      <button type="button" className="btn-ghost tiny" onClick={onClear} style={{ flexShrink: 0 }}>
+      <button type="button" className="btn-ghost btn-xs" onClick={onClear}>
         {clearLabel}
-      </button>
-    </div>
-  );
-}
-
-/**
- * Says which file was pre-selected for a box, why, and how it sits against the box's size window.
- *
- * The reason is a fact about the match ("prepared for this portal"), not a percentage: the
- * matcher has no score, and a number would claim an accuracy nothing measured (spec §8.6).
- */
-function AutoMatchStrip({
-  choice,
-  auto,
-  onRemove,
-}: {
-  choice: AttachmentChoice;
-  auto: NonNullable<AttachmentChoice['auto']>;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="attach-chosen attach-auto">
-      <span className="attach-chosen__body">
-        <span className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
-          <span className="badge badge-ok">
-            <SparkIcon size={11} />
-            Auto-matched
-          </span>
-          <span className="badge badge-muted">{AUTO_MATCH_REASON_LABELS[auto.reason].en}</span>
-          <span className={`badge ${SIZE_STATUS_BADGE[auto.size]}`}>
-            {UPLOAD_SIZE_STATUS_LABELS[auto.size].en}
-          </span>
-        </span>
-        <span className="tiny truncate" style={{ display: 'block', marginTop: 3 }}>
-          {choice.filename} · {formatKb(choice.sizeBytes)}
-        </span>
-      </span>
-      <button type="button" className="btn-ghost tiny" onClick={onRemove} style={{ flexShrink: 0 }}>
-        Remove
       </button>
     </div>
   );
@@ -381,20 +279,47 @@ function AutoMatchStrip({
 
 type Stage = 'idle' | 'detecting' | 'reviewing' | 'filling' | 'done';
 
-const BAND_BADGE: Record<ReturnType<typeof confidenceBand>, string> = {
-  high: 'badge-ok',
-  medium: 'badge-warn',
-  low: 'badge-danger',
+const BAND_CLASS: Record<ReturnType<typeof confidenceBand>, string> = {
+  high: 'conf-high',
+  medium: 'conf-medium',
+  low: 'conf-low',
 };
 
-function fieldLabel(field: DetectedField | undefined): string {
+/**
+ * Confidence, without a percentage on screen: a green dot for a good match, a word for the
+ * rest. The number is still there on hover, for anyone who wants it (spec §14.6).
+ */
+function ConfidenceMark({ confidence, copy }: { confidence: number; copy: Copy }) {
+  const band = confidenceBand(confidence);
+  const pct = Math.round(confidence * 100);
+  const word = band === 'high' ? copy.confHigh : band === 'medium' ? copy.confMedium : copy.confLow;
   return (
-    field?.labelText ?? field?.ariaLabel ?? field?.placeholder ?? field?.name ?? 'Unnamed field'
+    <span
+      className={`conf ${BAND_CLASS[band]}`}
+      title={copy.confTitle(pct)}
+      aria-label={`${word} — ${copy.confTitle(pct)}`}
+    >
+      <span className="conf-dot" />
+      {band === 'high' ? null : <span className="conf-word">{word}</span>}
+    </span>
   );
+}
+
+function fieldLabel(field: DetectedField | undefined, fallback = 'Unnamed field'): string {
+  return field?.labelText ?? field?.ariaLabel ?? field?.placeholder ?? field?.name ?? fallback;
+}
+
+/** The customer field a row is mapped to, in words — never the raw key. */
+function friendlyFieldName(key: string | null, locale: Locale): string | null {
+  if (!key) return null;
+  return getCustomerField(key)?.label[locale] ?? null;
 }
 
 export function ReviewPanel() {
   const [session, setSession] = useState<SessionState | null>(null);
+  /** The operator's language, from settings; switched in the header without a round trip. */
+  const [locale, setLocale] = useState<Locale>('en');
+  const copy = copyFor(locale);
   const [stage, setStage] = useState<Stage>('idle');
   const [detection, setDetection] = useState<DetectionPayload | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
@@ -452,6 +377,7 @@ export function ReviewPanel() {
   const refreshSession = useCallback(async () => {
     const response = await send<SessionState>({ type: 'GET_SESSION' });
     setSession(response.ok ? response.data : null);
+    if (response.ok) setLocale(toLocale(response.data.locale));
   }, []);
 
   useEffect(() => {
@@ -467,8 +393,13 @@ export function ReviewPanel() {
 
   // `ui.css` gives Devanagari a taller line-height via `html[lang='hi'] body` (spec §20.3).
   useEffect(() => {
-    if (session?.locale) document.documentElement.lang = session.locale;
-  }, [session?.locale]);
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const changeLocale = (next: Locale) => {
+    setLocale(next);
+    void saveLocale(next);
+  };
 
   const fieldBySignature = useMemo(
     () => new Map((detection?.fields ?? []).map((field) => [field.signature, field])),
@@ -611,7 +542,7 @@ export function ReviewPanel() {
 
     const detected = await send<DetectionPayload>({ type: 'DETECT_FIELDS' });
     if (!detected.ok) {
-      setError('Could not read this page. Open a form page and try again.');
+      setError(copy.errRead);
       setStage('idle');
       return;
     }
@@ -640,11 +571,7 @@ export function ReviewPanel() {
       ...(level ? { educationLevel: level } : {}),
     });
     if (!mapped.ok) {
-      setError(
-        mapped.error === 'no_customer_selected'
-          ? 'Select a customer first.'
-          : 'Could not work out what goes where. You can still fill this form by hand.',
-      );
+      setError(mapped.error === 'no_customer_selected' ? copy.errNoCustomer : copy.errMapping);
       // A failed re-map keeps the proposal already on screen; only a first mapping has none.
       if (seedAttachments) setStage('idle');
       return;
@@ -724,7 +651,7 @@ export function ReviewPanel() {
     [proposal, fieldBySignature],
   );
 
-  const teachCopy = TEACH_COPY[teachLocale(session?.locale)];
+  const teachCopy = TEACH_COPY[locale];
 
   const onTaught = async (shared: boolean) => {
     setTeaching(null);
@@ -773,7 +700,9 @@ export function ReviewPanel() {
         if (!attachableSignatures.has(signature)) return [];
         // A fitted copy the operator confirmed goes in place of the original (§6c).
         const fitToken = fitTokenFor(signature);
-        return [{ signature, targetId: choice.id, kind: choice.kind, ...(fitToken ? { fitToken } : {}) }];
+        return [
+          { signature, targetId: choice.id, kind: choice.kind, ...(fitToken ? { fitToken } : {}) },
+        ];
       },
     );
 
@@ -784,7 +713,7 @@ export function ReviewPanel() {
     });
 
     if (!response.ok) {
-      setError('The fill did not complete. Nothing was submitted.');
+      setError(copy.errFill);
       setStage('reviewing');
       return;
     }
@@ -826,7 +755,7 @@ export function ReviewPanel() {
     setIsRetryingSkipped(false);
 
     if (!response.ok) {
-      setError('Could not re-fill the skipped fields.');
+      setError(copy.errRetry);
       return;
     }
 
@@ -858,7 +787,7 @@ export function ReviewPanel() {
       title: detection?.page.title?.slice(0, 160) ?? 'Application',
     });
     if (!response.ok) {
-      setError('Could not save the application. The fill itself is unaffected.');
+      setError(copy.errSaveApp);
       return;
     }
     setActiveApplicationId(response.data.id);
@@ -948,35 +877,51 @@ export function ReviewPanel() {
     setApproved(allSelected ? new Set() : new Set(fillable.map((m) => m.signature)));
   };
 
+  const languageToggle = (
+    <LanguageToggle locale={locale} label={copy.language} onChange={changeLocale} />
+  );
+
   if (!session?.connected) {
     return (
       <div className="app">
         <div className="connect-hero">
           <ConnectDecor />
 
-          <div className="connect-logo">
-            <Wordmark height={72} className="connect-logo__image" />
+          <div className="connect-top">
+            <Wordmark height={60} className="connect-logo__image" />
+            {languageToggle}
           </div>
 
           <div className="connect-copy">
-            <h1 className="connect-heading">
-              Review and fill, <span className="gradient-text">safely</span>
-            </h1>
-            <p className="small muted">
-              Connect your Bharatfill account to fill this page from a saved customer profile.
-            </p>
+            <h1 className="connect-heading">{copy.connectTitle}</h1>
+            <p className="small muted">{copy.connectBody}</p>
           </div>
 
-          <ConnectIllustration />
+          <Illustration name="connect" className="connect-art" />
+
+          <ol className="how-steps">
+            <li>
+              <span>1</span>
+              {copy.stepCustomer}
+            </li>
+            <li>
+              <span>2</span>
+              {copy.stepRead}
+            </li>
+            <li>
+              <span>3</span>
+              {copy.stepFill}
+            </li>
+          </ol>
 
           <button
             type="button"
-            className="btn-primary btn-block"
+            className="btn-primary btn-block btn-lg"
             onClick={() => void send({ type: 'CONNECT_ACCOUNT' })}
           >
             <LinkIcon size={16} />
-            Connect account
-            <ArrowIcon size={14} />
+            {copy.connectButton}
+            <ArrowIcon size={15} />
           </button>
 
           <div className="safety-card">
@@ -984,30 +929,10 @@ export function ReviewPanel() {
               <ShieldIcon size={17} />
             </span>
             <div className="safety-card__body">
-              <p className="strong">Your data is safe with Bharatfill</p>
-              <p className="small muted">
-                You sign in on the Bharatfill dashboard. Your password is never typed into this
-                extension.
-              </p>
+              <p className="strong">{copy.safeTitle}</p>
+              <p className="small muted">{copy.safeBody}</p>
             </div>
           </div>
-        </div>
-
-        <hr className="divider" />
-
-        <div className="connect-footer">
-          <button type="button" className="btn-ghost connect-footer__link">
-            <HelpIcon size={13} />
-            Need help?
-          </button>
-          <span className="connect-footer__divider" aria-hidden="true" />
-          <button
-            type="button"
-            className="btn-ghost connect-footer__link connect-footer__link--accent"
-          >
-            Learn more
-            <ExternalIcon size={12} />
-          </button>
         </div>
       </div>
     );
@@ -1018,65 +943,190 @@ export function ReviewPanel() {
   const failedCount = results?.filter((result) => result.action === 'failed').length ?? 0;
   const totalResults = filledCount + skippedCount + failedCount;
 
-  const fieldsPhrase = `${approved.size} field${approved.size === 1 ? '' : 's'}`;
-  const documentsPhrase = `${attachingCount} document${attachingCount === 1 ? '' : 's'}`;
   const fillLabel =
     attachingCount === 0
-      ? `Fill ${fieldsPhrase}`
+      ? copy.fillFields(approved.size)
       : approved.size === 0
-        ? `Attach ${documentsPhrase}`
-        : `Fill ${fieldsPhrase} & attach ${documentsPhrase}`;
+        ? copy.attachDocs(attachingCount)
+        : copy.fillAndAttach(approved.size, attachingCount);
+
+  const customer = session.selectedCustomer;
+  const vaultLocked = Boolean(customer?.isRoaming && customer.accessStatus !== 'granted');
+
+  const stepIndex = !customer
+    ? 0
+    : stage === 'idle' || stage === 'detecting'
+      ? 1
+      : stage === 'done'
+        ? 3
+        : 2;
+
+  /** Rows the operator must look at: they start unticked, or carry a warning. */
+  const needsCheck = (mapping: FieldMapping) =>
+    mapping.reviewRequired || mapping.skipReason !== undefined;
+  const checkRows = fillable.filter(needsCheck);
+  const readyRows = fillable.filter((mapping) => !needsCheck(mapping));
+
+  const blockedNames = [
+    ...new Set(
+      blocked.map((mapping) =>
+        mapping.safetyClass === 'normal'
+          ? SKIP_REASON_LABELS[mapping.skipReason ?? 'no_mapping'][locale]
+          : copy.safetyShort[mapping.safetyClass],
+      ),
+    ),
+  ];
+
+  const retryableCount =
+    results?.filter(
+      (result) => result.action === 'skipped' && result.skipReason === 'dependent_not_ready',
+    ).length ?? 0;
+
+  const renderFieldRow = (mapping: FieldMapping) => {
+    const field = fieldBySignature.get(mapping.signature);
+    const label = fieldLabel(field, copy.unnamedField);
+    const ticked = approved.has(mapping.signature);
+    // What will actually be typed, transform included — not the raw profile value.
+    const value = resolveFillValue(mapping, proposal?.values ?? {}, edits) ?? '';
+    const scriptMismatch = mapping.skipReason === 'script_mismatch';
+    const savedValue = mapping.customerField ? (proposal?.values[mapping.customerField] ?? '') : '';
+    const flagged = needsCheck(mapping);
+    const mappedTo = friendlyFieldName(mapping.customerField, locale);
+    // Not offered on an adapter row: the adapter outranks a centre override (§14.3), so a
+    // correction saved there would never take effect. Those are reported instead.
+    const teachable = mapping.source !== 'adapter';
+
+    return (
+      <div
+        key={mapping.signature}
+        className={`frow${flagged ? ' frow-check' : ''}${ticked ? '' : ' frow-off'}`}
+      >
+        <div className="frow-head">
+          <label className="frow-label">
+            <input
+              type="checkbox"
+              className="check"
+              checked={ticked}
+              onChange={() => toggle(mapping.signature)}
+            />
+            {/* Host-page text, rendered as text — never as markup (§19.6). */}
+            <span className="frow-title truncate">{label}</span>
+          </label>
+          <ConfidenceMark confidence={mapping.confidence} copy={copy} />
+          {teachable && teaching !== mapping.signature ? (
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              title={teachCopy.wrong}
+              aria-label={`${teachCopy.wrong} — ${label}`}
+              disabled={remapping}
+              onClick={() => {
+                setTeachNotice(null);
+                setTeaching(mapping.signature);
+              }}
+            >
+              <PencilIcon size={13} />
+            </button>
+          ) : null}
+        </div>
+
+        <input
+          type="text"
+          className="frow-input"
+          value={value}
+          onChange={(event) => {
+            const typed = event.target.value;
+            setEdits((current) => ({ ...current, [mapping.signature]: typed }));
+            // Typing the value yourself is the approval this row was waiting for.
+            if (scriptMismatch && typed.trim() !== '' && !ticked) {
+              toggle(mapping.signature);
+            }
+          }}
+          placeholder={scriptMismatch ? savedValue : undefined}
+          aria-label={copy.valueFor(label)}
+        />
+
+        {flagged ? (
+          <p className="frow-hint">
+            <AlertIcon size={12} />
+            <span>
+              {scriptMismatch
+                ? mapping.expectedScript === 'latin'
+                  ? copy.scriptToLatin
+                  : copy.scriptToHindi
+                : // No vendor or model name here (DEVELOPMENT_RULES rule 10).
+                  mapping.source === 'ai'
+                  ? teachCopy.aiSuggested
+                  : copy.checkThis}
+              {mappedTo ? <span className="frow-from"> {copy.fromProfile(mappedTo)}</span> : null}
+            </span>
+          </p>
+        ) : null}
+
+        {teachable && teaching === mapping.signature ? (
+          <TeachFieldCard
+            signature={mapping.signature}
+            boxLabel={label}
+            current={mapping.customerField}
+            locale={locale}
+            onSaved={onTaught}
+            onCancel={() => setTeaching(null)}
+          />
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <div className="app">
       <Header
+        title="Bharatfill"
+        subtitle={session.organizationName}
         right={
-          <div className="row" style={{ minWidth: 0, gap: 6 }}>
+          <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+            {languageToggle}
             <button
               type="button"
-              className="btn-ghost tiny"
-              style={{ padding: 6, flexShrink: 0 }}
-              title="Refresh"
-              aria-label="Refresh"
+              className="icon-btn"
+              title={copy.refresh}
+              aria-label={copy.refresh}
               disabled={stage === 'detecting' || stage === 'filling'}
               onClick={() => void refresh()}
             >
-              <RefreshIcon size={14} className={stage === 'detecting' ? 'icon-spin' : undefined} />
+              <RefreshIcon size={15} className={stage === 'detecting' ? 'icon-spin' : undefined} />
             </button>
-            <button
-              type="button"
-              className="btn-ghost tiny"
-              style={{ padding: 6, flexShrink: 0 }}
-              title="Open dashboard"
-              aria-label="Open dashboard"
-              onClick={() => void send({ type: 'OPEN_DASHBOARD' })}
-            >
-              <ExternalIcon size={14} />
-            </button>
-            <span className="badge badge-brand truncate">{session.organizationName}</span>
+            <OverflowMenu
+              label={copy.moreOptions}
+              items={[
+                {
+                  label: copy.openDashboard,
+                  icon: <ExternalIcon size={14} />,
+                  onSelect: () => void send({ type: 'OPEN_DASHBOARD' }),
+                },
+                {
+                  label: copy.disconnect,
+                  icon: <LogoutIcon size={14} />,
+                  tone: 'danger',
+                  onSelect: () =>
+                    void (async () => {
+                      await send({ type: 'DISCONNECT' });
+                      await refreshSession();
+                    })(),
+                },
+              ]}
+            />
           </div>
         }
       />
 
       <div className="panel stack">
-        <div className="spread">
-          <span className="small muted truncate">{session.role}</span>
-          <button
-            type="button"
-            className="btn-danger-ghost tiny"
-            onClick={async () => {
-              await send({ type: 'DISCONNECT' });
-              await refreshSession();
-            }}
-          >
-            Disconnect
-          </button>
-        </div>
+        <Stepper steps={[copy.stepCustomer, copy.stepRead, copy.stepFill]} current={stepIndex} />
 
         <CustomerPicker
-          selected={session.selectedCustomer}
-          onSelect={async (customer: CustomerSummary) => {
-            await send({ type: 'SELECT_CUSTOMER', customer });
+          selected={customer}
+          copy={copy}
+          onSelect={async (picked: CustomerSummary) => {
+            await send({ type: 'SELECT_CUSTOMER', customer: picked });
             await refreshSession();
             setProposal(null);
             setResults(null);
@@ -1088,16 +1138,12 @@ export function ReviewPanel() {
           }}
         />
 
-        {session.selectedCustomer?.isRoaming ? (
-          <RoamingAuthBanner
-            customer={session.selectedCustomer}
-            onChange={() => void refreshSession()}
-          />
+        {customer?.isRoaming ? (
+          <RoamingAuthBanner customer={customer} onChange={() => void refreshSession()} />
         ) : null}
 
         {/* Renders only on an allow-listed portal login page (spec §19.7a). */}
-        <PortalLoginCard customer={session.selectedCustomer} />
-
+        <PortalLoginCard customer={customer} />
 
         {/*
          * Available before the page has even been read: an operator often wants to check what
@@ -1105,120 +1151,202 @@ export function ReviewPanel() {
          * roaming customer until the citizen has consented — their files are not readable yet,
          * and an empty vault would read as "they have none" (migration 0024).
          */}
-        {session.selectedCustomer ? (
+        {customer ? (
           <button
             type="button"
-            className="btn-ghost tiny btn-block"
-            disabled={
-              session.selectedCustomer.isRoaming &&
-              session.selectedCustomer.accessStatus !== 'granted'
-            }
+            className="link-btn"
+            disabled={vaultLocked}
             onClick={() => setPicker({ slot: null })}
           >
-            <FolderIcon size={13} />
-            Customer vault — all saved documents
+            <FolderIcon size={14} />
+            {copy.customerDocuments}
+            <ArrowIcon size={12} />
           </button>
         ) : null}
 
         {error ? (
-          <div className="notice notice-danger">
-            <AlertIcon size={13} />
+          <div className="notice notice-danger" role="alert">
+            <AlertIcon size={14} />
             <span>{error}</span>
           </div>
         ) : null}
 
         {stage === 'idle' || stage === 'detecting' ? (
-          <>
+          <div className={proposal ? undefined : 'hero-card'}>
             {!proposal ? (
-              <div className="card empty">
-                <div className="empty-art">
-                  <ScanIcon size={20} />
-                </div>
-                <p className="strong">Nothing detected yet</p>
-                <p className="tiny muted" style={{ marginTop: 2 }}>
-                  Open the form you want to fill, then read the page.
+              <>
+                <Illustration name="read-form" className="hero-art" />
+                <p className="hero-card__title">{copy.idleTitle}</p>
+                <p className="small muted hero-card__body">
+                  {customer ? copy.idleBody : copy.idleNeedCustomer}
                 </p>
-              </div>
+              </>
             ) : null}
 
             <button
               type="button"
-              className="btn-primary btn-block"
+              className="btn-primary btn-block btn-lg"
               disabled={
-                !session.selectedCustomer ||
+                !customer ||
                 stage === 'detecting' ||
                 // A roaming customer's fields cannot be read until the citizen has consented —
                 // detecting is harmless, but requesting the mapping would just fail server-side,
                 // so the button stays disabled until the banner above reports an active session.
-                (session.selectedCustomer.isRoaming &&
-                  session.selectedCustomer.accessStatus !== 'granted')
+                vaultLocked
               }
               onClick={() => void detect()}
             >
               {stage === 'detecting' ? (
                 <>
                   <span className="spinner" />
-                  Reading the page…
+                  {copy.reading}
                 </>
               ) : (
                 <>
-                  <ScanIcon size={15} />
-                  Detect fields
+                  <ScanIcon size={17} />
+                  {currentStage > 1 ? copy.readNextPage(currentStage) : copy.readForm}
                 </>
               )}
             </button>
-          </>
+          </div>
         ) : null}
 
-        {proposal && stage !== 'done' ? (
+        {proposal && stage !== 'done' && stage !== 'idle' && stage !== 'detecting' ? (
           <>
-            <div className="stat-grid">
-              <div className="stat">
-                <div className="stat-value">{detection?.fields.length ?? 0}</div>
-                <div className="stat-label">detected</div>
-              </div>
-              <div className="stat">
-                <div className="stat-value">{fillable.length}</div>
-                <div className="stat-label">mappable</div>
-              </div>
-              <div className="stat">
-                <div className="stat-value gradient-text">{approved.size}</div>
-                <div className="stat-label">selected</div>
-              </div>
+            <div className="summary-bar">
+              <span className="pill pill-ok">
+                <CheckIcon size={12} />
+                {copy.summaryReady(readyRows.length)}
+              </span>
+              {checkRows.length > 0 ? (
+                <span className="pill pill-warn">
+                  <AlertIcon size={12} />
+                  {copy.summaryCheck(checkRows.length)}
+                </span>
+              ) : null}
+              {uploadFields.length > 0 ? (
+                <span className="pill pill-brand">
+                  <PaperclipIcon size={12} />
+                  {copy.summaryDocs(uploadFields.length)}
+                </span>
+              ) : null}
+              {currentStage > 1 ? (
+                <span className="pill pill-muted">{copy.pageNumber(currentStage)}</span>
+              ) : null}
             </div>
 
-            {blocked.length > 0 ? (
+            {blockedNames.length > 0 ? (
               <div className="notice notice-warn">
-                <ShieldIcon size={13} />
+                <ShieldIcon size={14} />
                 <span>
-                  {blocked.length} field{blocked.length === 1 ? '' : 's'} must be filled by you:{' '}
-                  {blocked
-                    .map((mapping) => SKIP_REASON_LABELS[mapping.skipReason ?? 'no_mapping'].en)
-                    .join(', ')}
-                  .
+                  <strong>{copy.youFillThese}</strong> {blockedNames.join(', ')}
                 </span>
               </div>
             ) : null}
 
-            {proposal.documentSuggestions && proposal.documentSuggestions.length > 0 ? (
+            {proposal.educationLevel ? (
+              <div className="card stack-sm">
+                <p className="strong small">{copy.qualTitle}</p>
+                <div className="segmented" role="radiogroup" aria-label={copy.qualLabel}>
+                  {EDUCATION_LEVELS.map((choice) => {
+                    const on = proposal.educationLevel?.level === choice.level;
+                    const hasData = proposal.educationLevel?.withData.includes(choice.level);
+                    return (
+                      <button
+                        key={choice.level}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={remapping}
+                        className={on ? 'is-on' : undefined}
+                        onClick={() => void pickEducationLevel(choice.level)}
+                      >
+                        {choice.label(copy)}
+                        {hasData ? null : <span className="segmented__sub">{copy.qualNoData}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="tiny muted row" style={{ gap: 6 }}>
+                  {remapping ? <span className="spinner spinner-ink" /> : null}
+                  {proposal.educationLevel.source === 'operator'
+                    ? copy.qualOperator
+                    : proposal.educationLevel.level
+                      ? copy.qualGuessed
+                      : copy.qualNone}
+                </p>
+              </div>
+            ) : null}
+
+            {fillable.length === 0 ? (
+              <div className="card empty">
+                <Illustration name="no-matches" className="empty-illustration" />
+                <p className="strong">{copy.noMatchesTitle}</p>
+                <p className="tiny muted" style={{ marginTop: 2 }}>
+                  {missingFromProfile.length > 0 ? copy.noMatchesMissing : copy.noMatchesNone}
+                </p>
+              </div>
+            ) : (
               <>
-                <h2>Documents to attach</h2>
+                {checkRows.length > 0 ? (
+                  <section className="section">
+                    <div className="section-head">
+                      <h2 className="section-title section-title-warn">
+                        <AlertIcon size={13} />
+                        {copy.sectionCheck}
+                        <span className="count">{checkRows.length}</span>
+                      </h2>
+                    </div>
+                    <div className="card card-flush">{checkRows.map(renderFieldRow)}</div>
+                  </section>
+                ) : null}
+
+                {readyRows.length > 0 ? (
+                  <section className="section">
+                    <div className="section-head">
+                      <h2 className="section-title">
+                        <CheckIcon size={13} />
+                        {copy.sectionReady}
+                        <span className="count">{readyRows.length}</span>
+                      </h2>
+                      <button type="button" className="btn-ghost btn-xs" onClick={toggleAll}>
+                        {allSelected ? copy.clearAll : copy.selectAll}
+                      </button>
+                    </div>
+                    <div className="card card-flush">{readyRows.map(renderFieldRow)}</div>
+                  </section>
+                ) : null}
+              </>
+            )}
+
+            {teachNotice ? (
+              <div className="notice notice-ok">
+                <CheckIcon size={14} />
+                <span>{teachNotice}</span>
+              </div>
+            ) : null}
+
+            {proposal.documentSuggestions && proposal.documentSuggestions.length > 0 ? (
+              <section className="section">
+                <div className="section-head">
+                  <h2 className="section-title">
+                    <PaperclipIcon size={13} />
+                    {copy.sectionDocs}
+                    <span className="count">{proposal.documentSuggestions.length}</span>
+                  </h2>
+                </div>
                 {autoMatchedCount > 0 ? (
                   <div className="notice notice-info">
-                    <SparkIcon size={13} />
-                    <span>
-                      {autoMatchedCount} document{autoMatchedCount === 1 ? ' was' : 's were'}{' '}
-                      matched to {autoMatchedCount === 1 ? 'its' : 'their'} upload box
-                      {autoMatchedCount === 1 ? '' : 'es'}. Check each one before you press Fill.
-                    </span>
+                    <SparkIcon size={14} />
+                    <span>{copy.docAutoNotice(autoMatchedCount)}</span>
                   </div>
                 ) : null}
-                <div className="card card-flush">
+                <div className="stack-sm">
                   {proposal.documentSuggestions.map((suggestion) => {
                     const docField = fieldBySignature.get(suggestion.signature);
                     const chosen = attachments[suggestion.signature];
                     const constraints = suggestion.preset
-                      ? formatPresetConstraints(suggestion.preset)
+                      ? formatPresetConstraints(suggestion.preset, copy)
                       : null;
                     // What the page says beside the box: shown where no preset gives a window, and
                     // whenever the page states a picture size, because that one beats the preset.
@@ -1230,33 +1358,36 @@ export function ReviewPanel() {
                       (docTarget?.sizeSource !== 'preset' || docTarget.dimensionSource === 'page')
                         ? describeUploadConstraints(docField.uploadConstraints)
                         : null;
+                    const requirement = [
+                      suggestion.preset
+                        ? [suggestion.preset.portal, constraints].filter(Boolean).join(' · ')
+                        : null,
+                      pageStated ? copy.pageSays(pageStated) : null,
+                    ].filter((line): line is string => Boolean(line));
 
                     return (
-                      <div key={suggestion.signature} className="field-row">
-                        <span className="spread">
-                          <span className="strong truncate">{fieldLabel(docField)}</span>
-                          <span className="badge badge-brand">
-                            {(suggestion.documentType &&
-                              DOCUMENT_TYPE_LABEL[suggestion.documentType]) ??
-                              DOCUMENT_CATEGORY_LABEL[suggestion.category]}
+                      <div key={suggestion.signature} className="doc-card">
+                        <div className="doc-card__head">
+                          <CategoryIcon category={suggestion.category} />
+                          <span className="grow">
+                            {/* Host-page text, rendered as text — never as markup (§19.6). */}
+                            <span className="doc-card__title truncate">
+                              {fieldLabel(docField, copy.unnamedField)}
+                            </span>
+                            {requirement.map((line) => (
+                              <span key={line} className="doc-card__req truncate" title={line}>
+                                {line}
+                              </span>
+                            ))}
                           </span>
-                        </span>
-
-                        {suggestion.preset ? (
-                          <p className="tiny muted" style={{ margin: '4px 0 0' }}>
-                            {suggestion.preset.portal} · {suggestion.preset.label}
-                            {constraints ? ` · ${constraints}` : ''}
-                          </p>
-                        ) : null}
-
-                        {pageStated ? (
-                          <p className="tiny muted" style={{ margin: '4px 0 0' }}>
-                            Stated on this page: {pageStated}
-                          </p>
-                        ) : null}
+                          <span className="badge badge-brand">
+                            {documentTypeName(suggestion.documentType, copy) ??
+                              categoryLabel(suggestion.category, copy)}
+                          </span>
+                        </div>
 
                         {suggestion.suggestions.length > 0 ? (
-                          <div className="stack-sm" style={{ marginTop: 7 }}>
+                          <div className="stack-sm">
                             {suggestion.suggestions.map((file) => {
                               // The box's own `accept` decides. A file it would reject can still
                               // be downloaded, but not ticked for attaching.
@@ -1264,20 +1395,17 @@ export function ReviewPanel() {
                               const ticked = chosen?.id === file.id;
                               const downloadState = downloadStates[file.id];
                               const kind = file.kind ?? 'derivative';
+                              const auto = ticked ? chosen?.auto : undefined;
 
                               return (
-                                <div key={file.id} className="spread">
-                                  <label
-                                    className="tiny truncate grow"
-                                    style={{
-                                      minWidth: 0,
-                                      display: 'flex',
-                                      gap: 6,
-                                      alignItems: 'center',
-                                    }}
-                                  >
+                                <div
+                                  key={file.id}
+                                  className={`file-opt${ticked ? ' is-on' : ''}${accepted ? '' : ' is-off'}`}
+                                >
+                                  <label className="file-opt__main">
                                     <input
                                       type="checkbox"
+                                      className="check"
                                       checked={ticked}
                                       disabled={!accepted}
                                       onChange={() =>
@@ -1291,19 +1419,47 @@ export function ReviewPanel() {
                                         })
                                       }
                                     />
-                                    <span className="badge badge-muted" style={{ flexShrink: 0 }}>
-                                      {kind === 'derivative' ? 'Prepared' : 'Original'}
-                                    </span>
-                                    <span className="truncate">
-                                      {file.filename} · {formatKb(file.sizeBytes)}
-                                      {file.matchesPreset ? ' · matches this portal' : ''}
-                                      {accepted ? '' : ' · this box does not accept this type'}
+                                    <span className="grow">
+                                      <span className="file-opt__name truncate">
+                                        {file.filename}
+                                      </span>
+                                      <span className="file-opt__meta">
+                                        {kind === 'derivative'
+                                          ? copy.docPrepared
+                                          : copy.docOriginal}{' '}
+                                        · {formatKb(file.sizeBytes)}
+                                        {file.matchesPreset ? (
+                                          <span className="text-ok"> · {copy.docFitsPortal}</span>
+                                        ) : null}
+                                        {accepted ? null : (
+                                          <span className="text-warn">
+                                            {' '}
+                                            · {copy.docNotAccepted}
+                                          </span>
+                                        )}
+                                      </span>
+                                      {auto ? (
+                                        <span className="file-opt__badges">
+                                          <span className="badge badge-ok">
+                                            <SparkIcon size={11} />
+                                            {copy.autoMatched}
+                                          </span>
+                                          <span className="badge badge-muted">
+                                            {AUTO_MATCH_REASON_LABELS[auto.reason][locale]}
+                                          </span>
+                                          <span className={`badge ${SIZE_STATUS_BADGE[auto.size]}`}>
+                                            {UPLOAD_SIZE_STATUS_LABELS[auto.size][locale]}
+                                          </span>
+                                        </span>
+                                      ) : null}
                                     </span>
                                   </label>
-                                  <span className="row" style={{ gap: 4, flexShrink: 0 }}>
+                                  <span className="file-opt__tools">
                                     <button
                                       type="button"
-                                      className="btn-ghost tiny"
+                                      className="icon-btn icon-btn-sm"
+                                      title={copy.preview}
+                                      aria-label={`${copy.preview} — ${file.filename}`}
                                       onClick={() =>
                                         setPreviewTarget({
                                           signature: suggestion.signature,
@@ -1319,45 +1475,33 @@ export function ReviewPanel() {
                                         })
                                       }
                                     >
-                                      <EyeIcon size={12} />
-                                      Preview
+                                      <EyeIcon size={14} />
                                     </button>
                                     <button
                                       type="button"
-                                      className="btn-ghost tiny"
+                                      className="icon-btn icon-btn-sm"
+                                      title={
+                                        downloadState === 'done' ? copy.downloaded : copy.download
+                                      }
+                                      aria-label={`${copy.download} — ${file.filename}`}
                                       disabled={downloadState === 'working'}
                                       onClick={() => void downloadFile(file.id, kind)}
                                     >
                                       {downloadState === 'working' ? (
                                         <span className="spinner spinner-ink" />
                                       ) : downloadState === 'done' ? (
-                                        <CheckIcon size={12} />
+                                        <CheckIcon size={14} className="text-ok" />
                                       ) : (
-                                        <DownloadIcon size={12} />
+                                        <DownloadIcon size={14} />
                                       )}
-                                      {downloadState === 'done' ? 'Downloaded' : 'Download'}
                                     </button>
                                   </span>
                                 </div>
                               );
                             })}
-                            {chosen?.auto ? (
-                              <AutoMatchStrip
-                                choice={chosen}
-                                auto={chosen.auto}
-                                onRemove={() => clearAttachment(suggestion.signature)}
-                              />
-                            ) : null}
-                            <p className="tiny muted" style={{ margin: '2px 0 0' }}>
-                              {chosen?.auto
-                                ? 'Pre-selected for you. Untick it, tick another file, or choose a different one below.'
-                                : 'Tick a file to attach it to this upload box when you press Fill.'}
-                            </p>
                           </div>
                         ) : (
-                          <p className="tiny muted" style={{ margin: '4px 0 0' }}>
-                            No prepared file on this customer&rsquo;s profile yet.
-                          </p>
+                          <p className="doc-card__empty">{copy.docNoneOnProfile}</p>
                         )}
 
                         {/*
@@ -1368,41 +1512,42 @@ export function ReviewPanel() {
                         {chosen?.manual ? (
                           <ChosenFileCard
                             choice={chosen}
-                            badge="Override"
-                            clearLabel="Use a suggestion instead"
+                            badge={copy.yourPick}
+                            clearLabel={copy.useSuggestion}
                             onClear={() => clearAttachment(suggestion.signature)}
+                            copy={copy}
                           />
                         ) : null}
 
                         {chosen ? fitCardFor(suggestion.signature) : null}
 
-                        {session.selectedCustomer ? (
-                          <div className="stack-sm" style={{ marginTop: 7 }}>
+                        {customer ? (
+                          <div className="doc-card__actions">
                             <button
                               type="button"
-                              className="btn-ghost tiny btn-block"
+                              className="btn-secondary btn-sm"
                               disabled={!docField}
                               onClick={() => setPicker({ slot: slotFor(docField, suggestion) })}
                             >
-                              <PaperclipIcon size={12} />
-                              Choose another file from customer profile…
+                              <FolderIcon size={13} />
+                              {copy.chooseFromProfile}
                             </button>
                             <button
                               type="button"
-                              className="btn-secondary tiny btn-block"
+                              className="btn-ghost btn-sm"
                               onClick={() =>
                                 void send({
                                   type: 'OPEN_DASHBOARD',
                                   path: documentToolPath(
                                     suggestion.category,
-                                    session.selectedCustomer!.id,
+                                    customer.id,
                                     suggestion.preset?.code ?? null,
                                   ),
                                 })
                               }
                             >
-                              <ExternalIcon size={12} />
-                              Prepare in Document Tools Studio
+                              <ExternalIcon size={13} />
+                              {copy.prepareInStudio}
                             </button>
                           </div>
                         ) : null}
@@ -1410,7 +1555,7 @@ export function ReviewPanel() {
                     );
                   })}
                 </div>
-              </>
+              </section>
             ) : null}
 
             {/*
@@ -1419,273 +1564,99 @@ export function ReviewPanel() {
              * other supporting document". There is no suggestion to offer, but the operator can
              * still put a file in one, and cannot do that at all if the box is never listed.
              */}
-            {unmatchedUploads.length > 0 && session.selectedCustomer ? (
-              <>
-                <h2>Other upload boxes</h2>
-                <div className="card card-flush">
+            {unmatchedUploads.length > 0 && customer ? (
+              <section className="section">
+                <div className="section-head">
+                  <h2 className="section-title">
+                    <PaperclipIcon size={13} />
+                    {copy.sectionOtherUploads}
+                    <span className="count">{unmatchedUploads.length}</span>
+                  </h2>
+                </div>
+                <div className="stack-sm">
                   {unmatchedUploads.map((field) => {
                     const chosen = attachments[field.signature];
                     const acceptPhrase = describeAccept(field.accept);
                     const pageStated = describeUploadConstraints(field.uploadConstraints);
+                    const category = inferFileFieldCategory(field);
 
                     return (
-                      <div key={field.signature} className="field-row">
-                        <span className="spread">
-                          {/* Host-page text, rendered as text — never as markup (§19.6). */}
-                          <span className="strong truncate">{fieldLabel(field)}</span>
-                          <span className="badge badge-muted">Upload</span>
-                        </span>
-
-                        <p className="tiny muted" style={{ margin: '4px 0 0' }}>
-                          Nothing suggested for this one
-                          {acceptPhrase ? ` — it accepts ${acceptPhrase}` : ''}. Pick a file
-                          yourself if the portal asks for one.
-                        </p>
-
-                        {pageStated ? (
-                          <p className="tiny muted" style={{ margin: '4px 0 0' }}>
-                            Stated on this page: {pageStated}
-                          </p>
-                        ) : null}
+                      <div key={field.signature} className="doc-card">
+                        <div className="doc-card__head">
+                          <CategoryIcon category={category} />
+                          <span className="grow">
+                            {/* Host-page text, rendered as text — never as markup (§19.6). */}
+                            <span className="doc-card__title truncate">
+                              {fieldLabel(field, copy.unnamedField)}
+                            </span>
+                            <span className="doc-card__req">
+                              {copy.nothingSuggested}
+                              {acceptPhrase ? ` ${copy.itAccepts(acceptPhrase)}` : ''}
+                            </span>
+                            {pageStated ? (
+                              <span className="doc-card__req truncate" title={pageStated}>
+                                {copy.pageSays(pageStated)}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="badge badge-muted">{copy.catUpload}</span>
+                        </div>
 
                         {chosen ? (
                           <ChosenFileCard
                             choice={chosen}
-                            badge="Selected"
-                            clearLabel="Remove"
+                            badge={copy.selectedBadge}
+                            clearLabel={copy.remove}
                             onClear={() => clearAttachment(field.signature)}
+                            copy={copy}
                           />
                         ) : null}
 
                         {chosen ? fitCardFor(field.signature) : null}
 
-                        <button
-                          type="button"
-                          className="btn-secondary tiny btn-block"
-                          style={{ marginTop: 7 }}
-                          onClick={() => setPicker({ slot: slotFor(field) })}
-                        >
-                          <PaperclipIcon size={12} />
-                          {chosen
-                            ? 'Choose a different file…'
-                            : 'Choose a file from customer profile…'}
-                        </button>
+                        <div className="doc-card__actions">
+                          <button
+                            type="button"
+                            className="btn-secondary btn-sm"
+                            onClick={() => setPicker({ slot: slotFor(field) })}
+                          >
+                            <FolderIcon size={13} />
+                            {chosen ? copy.chooseDifferent : copy.chooseFromProfile}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-              </>
-            ) : null}
-
-            {proposal.educationLevel ? (
-              <div className="card stack-sm">
-                <p className="strong small" style={{ margin: 0 }}>
-                  Which qualification is this page about?
-                </p>
-                <div className="picker-chips" role="radiogroup" aria-label="Qualification level">
-                  {EDUCATION_LEVEL_CHOICES.map((choice) => {
-                    const on = proposal.educationLevel?.level === choice.level;
-                    const hasData = proposal.educationLevel?.withData.includes(choice.level);
-                    return (
-                      <button
-                        key={choice.level}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        disabled={remapping}
-                        className={`picker-chip${on ? ' picker-chip-on' : ''}`}
-                        onClick={() => void pickEducationLevel(choice.level)}
-                      >
-                        {choice.label}
-                        {hasData ? null : <span className="picker-chip__count">no data</span>}
-                      </button>
-                    );
-                  })}
-                  {remapping ? <span className="spinner spinner-ink" /> : null}
-                </div>
-                <p className="tiny muted" style={{ margin: 0 }}>
-                  {proposal.educationLevel.source === 'operator'
-                    ? 'Roll number, passing year, board and marks below use the level you picked.'
-                    : proposal.educationLevel.level
-                      ? 'Guessed from the customer’s highest saved qualification. Match it to the qualification selected on the page.'
-                      : 'This customer has no saved education details. Pick the qualification selected on the page.'}
-                </p>
-              </div>
-            ) : null}
-
-            {fillable.length > 0 ? (
-              <div className="spread">
-                <h2>Fields to fill</h2>
-                <button type="button" className="btn-ghost tiny" onClick={toggleAll}>
-                  {allSelected ? 'Clear all' : 'Select all'}
-                </button>
-              </div>
-            ) : null}
-
-            <div className="card card-flush">
-              {fillable.length === 0 ? (
-                <div className="empty">
-                  <div className="empty-art">
-                    <SparkIcon size={20} />
-                  </div>
-                  <p className="strong">No matches on this page</p>
-                  <p className="tiny muted" style={{ marginTop: 2 }}>
-                    {missingFromProfile.length > 0
-                      ? 'Fields on this page were recognised, but this customer’s profile has no value for them yet. Add the details to the profile, then detect again.'
-                      : 'Nothing here matches this customer’s saved details, or the fields are already filled. Report the form and it can be supported.'}
-                  </p>
-                </div>
-              ) : (
-                fillable.map((mapping) => {
-                  const field = fieldBySignature.get(mapping.signature);
-                  const band = confidenceBand(mapping.confidence);
-                  const ticked = approved.has(mapping.signature);
-                  // What will actually be typed, transform included — not the raw profile value.
-                  const value = resolveFillValue(mapping, proposal.values, edits) ?? '';
-                  const scriptMismatch = mapping.skipReason === 'script_mismatch';
-                  const savedValue = mapping.customerField
-                    ? (proposal.values[mapping.customerField] ?? '')
-                    : '';
-
-                  const rowClass = [
-                    'field-row',
-                    mapping.reviewRequired ? 'field-row-review' : '',
-                    ticked ? '' : 'field-row-off',
-                  ]
-                    .filter(Boolean)
-                    .join(' ');
-
-                  return (
-                    <div key={mapping.signature} className={rowClass}>
-                      <label className="field-head">
-                        <input
-                          type="checkbox"
-                          checked={ticked}
-                          onChange={() => toggle(mapping.signature)}
-                          style={{ marginTop: 2 }}
-                        />
-                        <span className="grow">
-                          <span className="spread">
-                            {/* Host-page text, rendered as text — never as markup (§19.6). */}
-                            <span className="strong truncate">{fieldLabel(field)}</span>
-                            <span className={`badge ${BAND_BADGE[band]}`}>
-                              {Math.round(mapping.confidence * 100)}%
-                            </span>
-                          </span>
-                          <span className="field-key truncate" style={{ display: 'block' }}>
-                            {mapping.customerField} · {mapping.source}
-                          </span>
-                        </span>
-                      </label>
-
-                      <input
-                        type="text"
-                        value={value}
-                        onChange={(event) => {
-                          const typed = event.target.value;
-                          setEdits((current) => ({ ...current, [mapping.signature]: typed }));
-                          // Typing the value yourself is the approval this row was waiting for.
-                          if (scriptMismatch && typed.trim() !== '' && !ticked) {
-                            toggle(mapping.signature);
-                          }
-                        }}
-                        placeholder={scriptMismatch ? savedValue : undefined}
-                        style={{ marginTop: 7 }}
-                        aria-label={`Value for ${fieldLabel(field)}`}
-                      />
-
-                      {scriptMismatch ? (
-                        <p
-                          className="tiny row"
-                          style={{ color: 'var(--warn)', margin: '5px 0 0', gap: 5 }}
-                        >
-                          <AlertIcon size={12} />
-                          {mapping.expectedScript === 'latin'
-                            ? 'Saved in Hindi, but this box takes English. Type the spelling from the certificate.'
-                            : 'Saved in English, but this box takes Hindi. Type it in Hindi.'}
-                        </p>
-                      ) : mapping.reviewRequired ? (
-                        <p
-                          className="tiny row"
-                          style={{ color: 'var(--warn)', margin: '5px 0 0', gap: 5 }}
-                        >
-                          <AlertIcon size={12} />
-                          {/* No vendor or model name here (DEVELOPMENT_RULES rule 10). */}
-                          {mapping.source === 'ai'
-                            ? teachCopy.aiSuggested
-                            : 'Check this one before filling.'}
-                        </p>
-                      ) : null}
-
-                      {/*
-                        Not offered on an adapter row: the adapter outranks a centre override
-                        (§14.3), so a correction saved there would never take effect. Those are
-                        reported instead.
-                      */}
-                      {mapping.source !== 'adapter' ? (
-                        teaching === mapping.signature ? (
-                          <TeachFieldCard
-                            signature={mapping.signature}
-                            boxLabel={fieldLabel(field)}
-                            current={mapping.customerField}
-                            locale={teachLocale(session?.locale)}
-                            onSaved={onTaught}
-                            onCancel={() => setTeaching(null)}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn-ghost tiny"
-                            style={{ marginTop: 4 }}
-                            disabled={remapping}
-                            onClick={() => {
-                              setTeachNotice(null);
-                              setTeaching(mapping.signature);
-                            }}
-                          >
-                            {teachCopy.wrong}
-                          </button>
-                        )
-                      ) : null}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {teachNotice ? (
-              <div className="notice notice-ok">
-                <CheckIcon size={13} />
-                <span>{teachNotice}</span>
-              </div>
+              </section>
             ) : null}
 
             {unrecognised.length > 0 ? (
-              <details className="card" open={fillable.length === 0 ? true : undefined}>
-                <summary className="small strong">
-                  {teachCopy.unrecognised(unrecognised.length)}
-                </summary>
-                <p className="tiny muted" style={{ margin: '6px 0' }}>
+              <details className="card fold" open={fillable.length === 0 ? true : undefined}>
+                <summary>{teachCopy.unrecognised(unrecognised.length)}</summary>
+                <p className="tiny muted" style={{ margin: '6px 0 8px' }}>
                   {teachCopy.unrecognisedHelp}
                 </p>
                 <div className="stack-sm">
                   {unrecognised.map((mapping) => {
                     const field = fieldBySignature.get(mapping.signature);
+                    const label = fieldLabel(field, copy.unnamedField);
                     return (
                       <div key={mapping.signature}>
-                        <div className="spread tiny">
+                        <div className="spread small">
                           {/* Host-page text, rendered as text — never as markup (§19.6). */}
-                          <span className="truncate">{fieldLabel(field)}</span>
+                          <span className="truncate">{label}</span>
                           {teaching === mapping.signature ? null : (
                             <button
                               type="button"
-                              className="btn-ghost tiny"
+                              className="btn-secondary btn-xs"
                               disabled={remapping}
                               onClick={() => {
                                 setTeachNotice(null);
                                 setTeaching(mapping.signature);
                               }}
                             >
+                              <PencilIcon size={12} />
                               {teachCopy.teach}
                             </button>
                           )}
@@ -1693,9 +1664,9 @@ export function ReviewPanel() {
                         {teaching === mapping.signature ? (
                           <TeachFieldCard
                             signature={mapping.signature}
-                            boxLabel={fieldLabel(field)}
+                            boxLabel={label}
                             current={null}
-                            locale={teachLocale(session?.locale)}
+                            locale={locale}
                             onSaved={onTaught}
                             onCancel={() => setTeaching(null)}
                           />
@@ -1708,96 +1679,46 @@ export function ReviewPanel() {
             ) : null}
 
             {missingFromProfile.length > 0 ? (
-              <details className="card">
-                <summary className="small strong">
-                  Not in this customer&rsquo;s profile ({missingFromProfile.length})
-                </summary>
-                <p className="tiny muted" style={{ margin: '6px 0' }}>
-                  Recognised on this page, but the profile has no value. Type them on the portal, or
-                  add them to the profile and detect again.
+              <details className="card fold">
+                <summary>{copy.notInProfile(missingFromProfile.length)}</summary>
+                <p className="tiny muted" style={{ margin: '6px 0 8px' }}>
+                  {copy.notInProfileHelp}
                 </p>
                 <div className="stack-sm">
                   {missingFromProfile.map((mapping) => (
-                    <div key={mapping.signature} className="spread tiny">
+                    <div key={mapping.signature} className="spread small">
                       {/* Host-page text, rendered as text — never as markup (§19.6). */}
                       <span className="truncate">
-                        {fieldLabel(fieldBySignature.get(mapping.signature))}
+                        {fieldLabel(fieldBySignature.get(mapping.signature), copy.unnamedField)}
                       </span>
-                      <span className="field-key truncate">{mapping.customerField}</span>
+                      <span className="tiny muted truncate">
+                        {friendlyFieldName(mapping.customerField, locale) ?? ''}
+                      </span>
                     </div>
                   ))}
                 </div>
               </details>
             ) : null}
-
-            <button
-              type="button"
-              className="btn-primary btn-block"
-              // A page that only asks for documents is still worth one press.
-              // Not while a file is still being fitted: the original would go in its place.
-              disabled={
-                (approved.size === 0 && attachingCount === 0) || stage === 'filling' || fitting
-              }
-              onClick={() => void fill()}
-            >
-              {stage === 'filling' ? (
-                <>
-                  <span className="spinner" />
-                  {attachingCount > 0 ? 'Filling and attaching…' : 'Filling…'}
-                </>
-              ) : fitting ? (
-                <>
-                  <span className="spinner" />
-                  Fitting files to the portal…
-                </>
-              ) : (
-                <>
-                  <CheckIcon size={15} />
-                  {fillLabel}
-                </>
-              )}
-            </button>
-
-            <div className="notice notice-info">
-              <ShieldIcon size={13} />
-              <span>
-                Bharatfill fills the fields you ticked and attaches the documents you kept selected,
-                in one pass. Check the form, complete any CAPTCHA or OTP yourself, then press the
-                portal&rsquo;s own submit button.
-              </span>
-            </div>
           </>
         ) : null}
 
         {stage === 'done' && results ? (
           <>
-            <div className="card-glow stack">
-              <div className="stat-grid">
-                <div className="stat">
-                  <div className="stat-value" style={{ color: 'var(--ok)' }}>
-                    {filledCount}
-                  </div>
-                  <div className="stat-label">filled</div>
+            <div className="done-hero">
+              {failedCount > 0 || filledCount === 0 ? (
+                <SuccessBadge partial />
+              ) : (
+                <div className="done-art">
+                  <Illustration name="form-filled" />
+                  <SuccessBadge partial={false} />
                 </div>
-                <div className="stat">
-                  <div className="stat-value muted">{skippedCount}</div>
-                  <div className="stat-label">skipped</div>
-                </div>
-                <div className="stat">
-                  <div
-                    className="stat-value"
-                    style={{ color: failedCount > 0 ? 'var(--danger)' : undefined }}
-                  >
-                    {failedCount}
-                  </div>
-                  <div className="stat-label">failed</div>
-                </div>
-              </div>
-
+              )}
+              <h2 className="done-title">{copy.doneTitle}</h2>
+              <p className="small muted">{copy.doneSub(filledCount, totalResults)}</p>
               <div
-                className="meter"
+                className="meter meter-lg"
                 role="img"
-                aria-label={`${filledCount} of ${totalResults} fields filled`}
+                aria-label={copy.doneSub(filledCount, totalResults)}
               >
                 <span
                   style={{
@@ -1805,110 +1726,124 @@ export function ReviewPanel() {
                   }}
                 />
               </div>
-
-              <div className="notice notice-warn">
-                <ShieldIcon size={13} />
-                <span>Nothing has been submitted. Review the form and press submit yourself.</span>
+              <div className="stat-grid">
+                <div className="stat stat-ok">
+                  <div className="stat-value">{filledCount}</div>
+                  <div className="stat-label">{copy.filled}</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-value muted">{skippedCount}</div>
+                  <div className="stat-label">{copy.skipped}</div>
+                </div>
+                <div className={`stat${failedCount > 0 ? ' stat-danger' : ''}`}>
+                  <div className="stat-value">{failedCount}</div>
+                  <div className="stat-label">{copy.failed}</div>
+                </div>
               </div>
+            </div>
 
-              {results.some((result) => result.action === 'skipped' && result.skipReason) ? (
-                <div className="stack-sm">
-                  <h2>Skipped</h2>
+            {/*
+             * A failed row is mostly an upload box whose file could not be attached. Naming it
+             * matters more than the count does: a ticked document the operator hears nothing
+             * about reads as attached, and the application goes in incomplete.
+             */}
+            {failedCount > 0 ? (
+              <div className="notice notice-danger">
+                <AlertIcon size={14} />
+                <span>
+                  <strong>{copy.failedList}</strong>
+                  {results
+                    .filter((result) => result.action === 'failed')
+                    .map((result) => (
+                      <span
+                        key={result.signature}
+                        className="truncate"
+                        style={{ display: 'block' }}
+                      >
+                        • {fieldLabel(fieldBySignature.get(result.signature), copy.unnamedField)}
+                      </span>
+                    ))}
+                </span>
+              </div>
+            ) : null}
+
+            <div className="card checklist">
+              <p className="checklist__title">
+                <ShieldIcon size={14} />
+                {copy.nextStepsTitle}
+              </p>
+              <ol>
+                <li>{copy.nextCheck}</li>
+                <li>{copy.nextCaptcha}</li>
+                <li>{copy.nextSubmit}</li>
+              </ol>
+            </div>
+
+            {results.some((result) => result.action === 'skipped' && result.skipReason) ? (
+              <details className="card fold">
+                <summary>
+                  {copy.skippedList} ({skippedCount})
+                </summary>
+                <div className="stack-sm" style={{ marginTop: 8 }}>
                   {results
                     .filter((result) => result.action === 'skipped' && result.skipReason)
                     .map((result) => (
                       <p key={result.signature} className="tiny muted truncate">
-                        {fieldLabel(fieldBySignature.get(result.signature))} —{' '}
-                        {SKIP_REASON_LABELS[result.skipReason!].en}
+                        {fieldLabel(fieldBySignature.get(result.signature), copy.unnamedField)} —{' '}
+                        {SKIP_REASON_LABELS[result.skipReason!][locale]}
                       </p>
                     ))}
                 </div>
-              ) : null}
+              </details>
+            ) : null}
 
-              {/*
-               * Only `dependent_not_ready` is worth offering a retry for: it means the portal's
-               * own dropdown had no options yet, which is exactly what picking the parent value
-               * on the portal fixes. The others (no_mapping, captcha_field…) would not change.
-               */}
-              {results.some(
-                (result) =>
-                  result.action === 'skipped' && result.skipReason === 'dependent_not_ready',
-              ) ? (
-                <button
-                  type="button"
-                  className="btn-secondary btn-block"
-                  disabled={isRetryingSkipped}
-                  onClick={() => void retrySkipped()}
-                >
-                  {isRetryingSkipped ? (
-                    <>
-                      <span className="spinner" />
-                      Re-filling…
-                    </>
-                  ) : (
-                    <>
-                      <RefreshIcon size={14} />
-                      {`Re-fill ${
-                        results.filter(
-                          (result) =>
-                            result.action === 'skipped' &&
-                            result.skipReason === 'dependent_not_ready',
-                        ).length
-                      } skipped field(s)`}
-                    </>
-                  )}
-                </button>
-              ) : null}
+            {/*
+             * Only `dependent_not_ready` is worth offering a retry for: it means the portal's
+             * own dropdown had no options yet, which is exactly what picking the parent value
+             * on the portal fixes. The others (no_mapping, captcha_field…) would not change.
+             */}
+            {retryableCount > 0 ? (
+              <button
+                type="button"
+                className="btn-secondary btn-block"
+                disabled={isRetryingSkipped}
+                onClick={() => void retrySkipped()}
+              >
+                {isRetryingSkipped ? (
+                  <>
+                    <span className="spinner spinner-ink" />
+                    {copy.refilling}
+                  </>
+                ) : (
+                  <>
+                    <RefreshIcon size={14} />
+                    {copy.refillSkipped(retryableCount)}
+                  </>
+                )}
+              </button>
+            ) : null}
 
-              {/*
-               * A failed row is mostly an upload box whose file could not be attached. Naming it
-               * matters more than the count does: a ticked document the operator hears nothing
-               * about reads as attached, and the application goes in incomplete.
-               */}
-              {results.some((result) => result.action === 'failed') ? (
-                <div className="stack-sm">
-                  <h2>Not filled</h2>
-                  {results
-                    .filter((result) => result.action === 'failed')
-                    .map((result) => (
-                      <p
-                        key={result.signature}
-                        className="tiny truncate"
-                        style={{ color: 'var(--danger)' }}
-                      >
-                        {fieldLabel(fieldBySignature.get(result.signature))} — do this one by hand
-                      </p>
-                    ))}
-                </div>
-              ) : null}
+            <div className="next-page">
+              <p className="small">{copy.stageDone(currentStage)}</p>
+              <button
+                type="button"
+                className="btn-primary btn-block btn-lg"
+                onClick={() => void scanNextStage()}
+              >
+                <ScanIcon size={17} />
+                {copy.readNextPage(currentStage + 1)}
+              </button>
             </div>
-
-            <div className="notice notice-info">
-              <ArrowIcon size={13} />
-              <span>
-                Completed Stage {currentStage}. Solve any CAPTCHA and press the portal&rsquo;s own
-                Proceed / Save &amp; Next, then scan the next page here — Bharatfill never does that
-                step for you.
-              </span>
-            </div>
-
-            <button
-              type="button"
-              className="btn-primary btn-block"
-              onClick={() => void scanNextStage()}
-            >
-              <ScanIcon size={15} />
-              {`Scan Stage ${currentStage + 1} (Next Page)`}
-            </button>
 
             {activeApplicationId ? (
               <div className="spread">
                 <span className="badge badge-ok truncate">
-                  Application linked: #{activeApplicationId.slice(0, 8)}
+                  <CheckIcon size={11} />
+                  {copy.appLinked(activeApplicationId.slice(0, 8))}
                 </span>
                 <button
                   type="button"
-                  className="btn-ghost tiny"
+                  className="btn-ghost btn-xs"
                   onClick={() =>
                     void send({
                       type: 'OPEN_DASHBOARD',
@@ -1917,69 +1852,103 @@ export function ReviewPanel() {
                   }
                 >
                   <ExternalIcon size={12} />
-                  View
+                  {copy.view}
                 </button>
               </div>
-            ) : session.selectedCustomer?.isRoaming ? (
+            ) : customer?.isRoaming ? (
               /*
                * A roaming grant unlocks the citizen's profile and files, never applications
                * (migration 0024): the row would belong to their home centre, which a visiting
                * centre cannot write to, and the server answers 404.
                */
-              <p className="small muted">
-                This customer is registered at another centre, so the application can&rsquo;t be
-                saved here. Note the portal&rsquo;s reference number for your own records.
-              </p>
+              <p className="small muted">{copy.roamingNoApp}</p>
             ) : (
               <button
                 type="button"
                 className="btn-secondary btn-block"
                 onClick={() => void saveApplication()}
               >
-                Save as an application
+                <FolderIcon size={14} />
+                {copy.saveApplication}
               </button>
             )}
 
             <button
               type="button"
-              className="btn-ghost small btn-block"
+              className="btn-ghost btn-block"
               onClick={() => setStage('reviewing')}
             >
-              Back to review
+              {copy.backToReview}
             </button>
           </>
         ) : null}
 
         {proposal ? (
-          <>
-            <hr className="divider" />
-            <button
-              type="button"
-              className="btn-ghost tiny btn-block"
-              disabled={reported}
-              onClick={async () => {
-                const response = await send({
-                  type: 'REPORT_FORM',
-                  note: 'Reported from the review panel',
-                  includeScreenshot: false,
-                });
-                if (response.ok) setReported(true);
-              }}
-            >
-              {reported ? 'Reported — thank you' : 'Report this form'}
-            </button>
-          </>
+          <button
+            type="button"
+            className="link-btn link-btn-muted"
+            disabled={reported}
+            onClick={async () => {
+              const response = await send({
+                type: 'REPORT_FORM',
+                note: 'Reported from the review panel',
+                includeScreenshot: false,
+              });
+              if (response.ok) setReported(true);
+            }}
+          >
+            <FlagIcon size={13} />
+            {reported ? copy.reported : copy.report}
+          </button>
         ) : null}
       </div>
+
+      {/* Pinned to the bottom so the one button that matters is never scrolled away. */}
+      {proposal && (stage === 'reviewing' || stage === 'filling') ? (
+        <div className="action-bar">
+          <button
+            type="button"
+            className="btn-primary btn-block btn-lg"
+            // A page that only asks for documents is still worth one press.
+            // Not while a file is still being fitted: the original would go in its place.
+            disabled={
+              (approved.size === 0 && attachingCount === 0) || stage === 'filling' || fitting
+            }
+            onClick={() => void fill()}
+          >
+            {stage === 'filling' ? (
+              <>
+                <span className="spinner" />
+                {attachingCount > 0 ? copy.fillingAttaching : copy.filling}
+              </>
+            ) : fitting ? (
+              <>
+                <span className="spinner" />
+                {copy.fitting}
+              </>
+            ) : (
+              <>
+                <CheckIcon size={17} />
+                {fillLabel}
+              </>
+            )}
+          </button>
+          <p className="action-bar__note">
+            <ShieldIcon size={12} />
+            {copy.fillNote}
+          </p>
+        </div>
+      ) : null}
 
       {previewTarget ? (
         <DocumentPreviewModal
           target={previewTarget}
-          customerId={session.selectedCustomer?.id ?? null}
+          customerId={customer?.id ?? null}
           attached={attachments[previewTarget.signature]?.id === previewTarget.id}
           attachDisabledReason={attachRejection(
             fieldBySignature.get(previewTarget.signature)?.accept,
             previewTarget,
+            copy,
           )}
           onToggleAttach={() =>
             chooseAttachment(previewTarget.signature, {
@@ -1995,11 +1964,12 @@ export function ReviewPanel() {
         />
       ) : null}
 
-      {picker && session.selectedCustomer ? (
+      {picker && customer ? (
         <CustomerDocumentPickerModal
-          customerId={session.selectedCustomer.id}
+          customerId={customer.id}
           slot={picker.slot}
           selectedId={picker.slot ? (attachments[picker.slot.signature]?.id ?? null) : null}
+          locale={locale}
           onSelect={(doc) => {
             if (!picker.slot) return;
             const { signature } = picker.slot;

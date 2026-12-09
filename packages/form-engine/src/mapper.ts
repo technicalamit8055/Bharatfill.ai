@@ -23,6 +23,12 @@ import {
 } from './education-level';
 import { AI_CONFIDENCE_CAP, type AiFieldMapping } from './ai-mapping';
 import { defaultTransformFor } from './contributions';
+import {
+  PERMANENT_ADDRESS_WORDS,
+  PRESENT_ADDRESS_WORDS,
+  normalizeLabel,
+  permanentAddressTwin,
+} from './dictionary';
 import { bestMatch } from './scorer';
 import { classifyField, isFileInput, isPasswordField, isSupportedInputType } from './safety';
 import { SCRIPT_TWINS, expectedScript, scriptOf } from './script';
@@ -174,6 +180,42 @@ function adapterCustomerField(
 }
 
 /**
+ * A box placed in the permanent block by its section heading is a weaker statement than one
+ * that names the block itself, so it is held just under the high band and always reviewed.
+ */
+const HEADING_PLACED_CAP = 0.89;
+
+/**
+ * The address block a dictionary match belongs to, read from the section heading.
+ *
+ * Bihar scholarship, pension and recruitment forms repeat bare "District", "Block", "Post
+ * Office" boxes under a "Present Address" and a "Permanent Address" (स्थायी पता) heading. The
+ * dictionary only reads a box's own naming, so without this every box in the permanent block
+ * was proposed the current address. A box whose own text says "present" stays where it is, and
+ * a heading that names both blocks decides nothing.
+ */
+function placeAddressByHeading(
+  customerField: string,
+  field: DetectedField,
+): { customerField: string; byHeading: boolean } {
+  const twin = permanentAddressTwin(customerField);
+  if (!twin) return { customerField, byHeading: false };
+
+  const own = normalizeLabel(
+    [field.labelText, field.ariaLabel, field.placeholder].filter(Boolean).join(' '),
+  );
+  const heading = normalizeLabel(field.sectionHeading);
+  const names = (text: string, words: readonly string[]) =>
+    words.some((word) => text.includes(word));
+
+  if (names(own, PRESENT_ADDRESS_WORDS)) return { customerField, byHeading: false };
+  if (names(heading, PERMANENT_ADDRESS_WORDS) && !names(heading, PRESENT_ADDRESS_WORDS)) {
+    return { customerField: twin, byHeading: true };
+  }
+  return { customerField, byHeading: false };
+}
+
+/**
  * Resolution order (§14.3). First hit wins, and the source is recorded so the review UI can tell
  * the operator *why* a field was mapped the way it was.
  */
@@ -226,10 +268,11 @@ function resolveMapping(field: DetectedField, input: MappingInput): ResolvedMapp
   // 4. Rules-based dictionary
   const match = bestMatch(field);
   if (match) {
+    const placed = placeAddressByHeading(match.customerField, field);
     return {
-      customerField: match.customerField,
+      customerField: placed.customerField,
       source: 'dictionary',
-      confidence: match.score,
+      confidence: placed.byHeading ? Math.min(match.score, HEADING_PLACED_CAP) : match.score,
       ...(match.transform ? { transform: match.transform } : {}),
     };
   }

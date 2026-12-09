@@ -59,6 +59,7 @@ import {
   sharePortalExport,
 } from '../lib/vault/portal-export';
 import { portalPresetsFor, presetName } from '../lib/vault/portal-presets';
+import { isSafeShareAvailable } from '../lib/vault/safe-share-render';
 import { removeTag } from '../lib/vault/save-document';
 import type { ReadField } from '../lib/ocr/document-reading';
 import {
@@ -170,6 +171,7 @@ export default function DocumentDetailsRoute() {
   /** What the document's QR code proved when last checked (its summary only). */
   const [storedQr, setStoredQr] = useState<StoredQrCheck | null>(null);
   const qr = useQrCheck(documentId ?? '');
+  const [safeShareAvailable] = useState(isSafeShareAvailable);
   const runQr = qr.run;
 
   useEffect(() => {
@@ -711,6 +713,12 @@ export default function DocumentDetailsRoute() {
         retryingSync={retryingSync}
         onExport={(action, kind) => void runExport(action, kind)}
         onExportForPortal={exportForPortal}
+        {...(!isDemo && documentId && safeShareAvailable
+          ? {
+              onSafeShare: () =>
+                router.push({ pathname: '/safe-share', params: { id: documentId } }),
+            }
+          : {})}
         onRename={(title) => void change({ title })}
         onChangeTags={(tags) => void change({ tags })}
         onRemoveTag={confirmRemoveTag}

@@ -34,6 +34,9 @@ function centre(overrides: Partial<NearbyCentre> & Pick<NearbyCentre, 'id'>): Ne
     hours: null,
     phone: null,
     verified: false,
+    periods: null,
+    mapsUrl: null,
+    source: 'sample',
     ...overrides,
   };
 }

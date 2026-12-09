@@ -10,6 +10,11 @@
  * Hosts were written from public knowledge and NOT checked against each live portal
  * (`hostsVerified: false`). Government portals move domains (NSDL → Protean, nic.in → gov.in);
  * confirm a host from a real session before trusting a coverage number for it.
+ *
+ * Bihar is the launch state, so its portals are listed in full (region 'Bihar'), together with
+ * the national portals Bihar service centres file most for citizens (PM-Kisan, e-Shram, birth
+ * and death registration). Until each has an adapter, those forms run on the generic path:
+ * the dictionary (Hindi and Bihar wording), operator teaching, then AI-assisted mapping.
  */
 
 import { urlPatternToRegExp } from './adapters';
@@ -125,6 +130,156 @@ export const PORTAL_TARGETS: readonly PortalTarget[] = [
     hosts: ['https://scholarships.gov.in', 'https://*.scholarships.gov.in'],
     hostsVerified: false,
   },
+  {
+    code: 'pm-kisan',
+    name: 'PM-Kisan',
+    group: 'welfare',
+    hosts: ['https://pmkisan.gov.in', 'https://www.pmkisan.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'e-shram',
+    name: 'e-Shram (unorganised workers)',
+    group: 'welfare',
+    hosts: ['https://register.eshram.gov.in', 'https://eshram.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'crs',
+    name: 'Civil Registration System (birth / death)',
+    group: 'identity',
+    hosts: ['https://crsorgi.gov.in', 'https://*.crsorgi.gov.in'],
+    hostsVerified: false,
+  },
+  // --- Bihar: exams and admissions --------------------------------------------
+  {
+    code: 'bihar-bpsc',
+    name: 'BPSC',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://onlinebpsc.bihar.gov.in', 'https://bpsc.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-bssc',
+    name: 'BSSC',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://onlinebssc.com', 'https://www.onlinebssc.com', 'https://bssc.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-csbc',
+    name: 'CSBC Bihar Police (constable, driver)',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://csbc.bihar.gov.in', 'https://csbc.bih.nic.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-bpssc',
+    name: 'BPSSC Bihar Police (SI, sergeant)',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://bpssc.bihar.gov.in', 'https://bpssc.bih.nic.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-bceceb',
+    name: 'BCECE Board (DCECE polytechnic, ITICAT, paramedical)',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://bceceboard.bihar.gov.in', 'https://*.bceceboard.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-bseb',
+    name: 'Bihar School Examination Board (registration, D.El.Ed, STET)',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://*.biharboardonline.com', 'https://*.biharboardonline.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-ofss',
+    name: 'OFSS Bihar (intermediate admission)',
+    group: 'exams',
+    region: 'Bihar',
+    hosts: ['https://ofssbihar.net', 'https://www.ofssbihar.net', 'https://ofssbihar.in'],
+    hostsVerified: false,
+  },
+  // --- Bihar: welfare, scholarships and pensions -------------------------------
+  {
+    code: 'bihar-pms',
+    name: 'Bihar Post-Matric Scholarship',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: ['https://pmsonline.bih.nic.in', 'https://pmsonline.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-medhasoft',
+    name: 'Medhasoft / e-Kalyan (Kanya Utthan, incentive schemes)',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: [
+      'https://medhasoft.bihar.gov.in',
+      'https://medhasoft.bih.nic.in',
+      'https://ekalyan.bih.nic.in',
+    ],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-7-nishchay',
+    name: 'Bihar Student Credit Card / Swayam Sahayata Bhatta / KYP (7 Nishchay)',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: [
+      'https://www.7nishchay-yuvaupmission.bihar.gov.in',
+      'https://7nishchay-yuvaupmission.bihar.gov.in',
+    ],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-sspmis',
+    name: 'Bihar social security pension (old age, widow, disability)',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: ['https://sspmis.bihar.gov.in', 'https://www.sspmis.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-ration-card',
+    name: 'Bihar ration card (RCMS / ePDS)',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: ['https://epds.bihar.gov.in', 'https://rconline.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-dbt-agriculture',
+    name: 'Bihar DBT Agriculture (farmer registration, input subsidy)',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: ['https://dbtagriculture.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-udyami',
+    name: 'Mukhyamantri Udyami Yojana',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: ['https://udyami.bihar.gov.in'],
+    hostsVerified: false,
+  },
+  {
+    code: 'bihar-bocw',
+    name: 'Bihar construction workers registration (BOCW)',
+    group: 'welfare',
+    region: 'Bihar',
+    hosts: ['https://bocw.bihar.gov.in'],
+    hostsVerified: false,
+  },
   // --- state e-District -----------------------------------------------------
   {
     code: 'up-edistrict',
@@ -142,6 +297,14 @@ export const PORTAL_TARGETS: readonly PortalTarget[] = [
     hosts: ['https://serviceonline.bihar.gov.in'],
     builtInSlugs: ['bihar-rtps-serviceonline'],
     hostsVerified: true,
+  },
+  {
+    code: 'bihar-bhumi',
+    name: 'Bihar Bhumi (mutation / dakhil-kharij, LPC)',
+    group: 'state',
+    region: 'Bihar',
+    hosts: ['https://biharbhumi.bihar.gov.in', 'https://*.biharbhumi.bihar.gov.in'],
+    hostsVerified: false,
   },
   {
     code: 'mp-edistrict',

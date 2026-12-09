@@ -282,11 +282,22 @@ Done (added since):
       than the per-org opt-in first planned, to match rule 10.
 - [x] Fixed: the extension's "Report this form" sent a body `POST /api/form-reports` rejected, so
       no report from the extension had ever been stored.
+- [x] Bihar launch coverage on the generic path (2026-12-09, `FORM_ENGINE.md` §6e). 19 Bihar and
+      CSC-heavy national portals added to `PORTAL_TARGETS` (hosts unverified). Dictionary learns
+      Bihar wording, ration card / DL / passport / account holder / guardian relation / age, and
+      guards for roll code, monthly income, Aadhaar-linked mobile and Hindi place names. Permanent
+      address boxes are placed by heading. Hindi option aliases for category, marital status,
+      religion, relation and the 38 districts. Safety: Ration / Aadhaar / Job Card Number are no
+      longer skipped as payment cards; every other payment marker unchanged.
 
 Remaining:
 
 - [ ] Adapters for the `PORTAL_TARGETS` list, written from real sessions: let contributions
       accumulate, then hand-write each adapter from the live labels (and verify its hosts)
+- [ ] Bihar BC / EBC as profile category values (migration on `customers.category`, registry,
+      scheme evaluator, OCR) so Bihar state-form category boxes can fill; OBC on central forms
+- [ ] Bihar adapters first, in this order, from live sessions: SSPMIS pension, Post-Matric
+      Scholarship, 7 Nishchay, ration card, BSSC / CSBC, then the rest of the Bihar targets
 - [ ] Live test of the teaching loop: teach a box on a real portal, approve it in /admin, and
       confirm a second centre gets it filled
 - [ ] A way for a centre to clear an override back to automatic (today it can only re-teach)
@@ -718,7 +729,8 @@ Screens only (no backend; sample data appears only in `__DEV__` builds):
 
 - [x] Splash, onboarding, mobile-number / OTP / profile registration screens — no SMS is sent,
       no code is checked, the profile is discarded
-- [ ] Connect / nearby centres / centre details (no directory or location in release builds)
+- [x] Connect / nearby centres / centre details — live from the phone's location via Google
+      Places (2026-12-09); not yet run on a phone; privacy policy and data-safety form to update
 - [x] Profile account card, Personal Information (edit name), Log out and Delete account —
       both ask what happens to the documents on the phone (design D16); cloud builds only
 
@@ -726,8 +738,15 @@ Remaining:
 
 - [x] **Product owner:** phone OTP sign-in and citizen profile data — decided 2026-11-11/17
       (`docs/VAULT_BRIDGE_DESIGN.md` §1: SMS + WhatsApp fallback; name + language only; no age gate)
-- [ ] **Product owner:** DLT-registered SMS gateway account; `VAULT_MASTER_KEY` provisioned;
-      legal review of the cloud vault (design §11)
+- [x] Sign-in SMS through Firebase Authentication (2026-12-09, product owner; design D9):
+      Firebase sends and checks the code, `POST /api/citizen/auth/firebase` exchanges its ID
+      token for the citizen's Supabase session (migration 0055). No DLT gateway needed.
+- [ ] **Product owner:** Firebase project set up for `ai.bharatfill.citizen` (phone provider, India
+      SMS region, SHA-1/SHA-256 of debug, upload and Play signing keys, Play Integrity API,
+      `google-services.json`, `FIREBASE_PROJECT_ID` on the dashboard — `apps/mobile/README.md`);
+      Play data-safety form updated for Firebase Authentication
+- [ ] **Product owner:** `VAULT_MASTER_KEY` provisioned; legal review of the cloud vault
+      (design §11)
 - [ ] **Product owner:** accept ML Kit's Google usage-metrics traffic for the platform scanner,
       and update the Play data-safety form and privacy policy (`CITIZEN_MOBILE_APP_SPEC.md` §8)
 - [ ] **On a device:** the platform scanner — open, cancel, retake, add page, 24-page cap, gallery
@@ -778,6 +797,14 @@ Remaining:
       `apps/mobile/tests/cloud-sync.test.ts`) — not yet run on a device
 - [ ] Drop the legacy `mirror_document_id` / `app_source_document_id` columns once no old build
       writes them (design §19 Transitional)
+- [x] Play Store groundwork (2026-12-06, `docs/PLAY_STORE_RELEASE.md`): launcher, adaptive,
+      themed and notification icons; blocked permissions; EAS remote version codes, build
+      environments and internal-track submit; public `/legal/app-privacy` and
+      `/legal/delete-account` (en + hi); About shows "not a government app" and the policy link
+- [ ] **Product owner:** Play release blockers in `docs/PLAY_STORE_RELEASE.md` §2: legal review
+      of the privacy policy, `/api/jobs/run` scheduled, SMS gateway, `VAULT_MASTER_KEY`, web
+      deployed with `NEXT_PUBLIC_SUPPORT_EMAIL`, Play Console + EAS accounts, device passes,
+      feature graphic and screenshots
 - [ ] Legal: approval and WhatsApp-code wording for centres keeping copies of synced documents;
       whether a lock should also remove existing copies (design §18 Open)
 - [x] Centres add documents for app customers (design §17, migration 0047): an operator with a
@@ -836,7 +863,10 @@ Remaining:
       marksheets, Aadhaar and certificates in English and Hindi; first-run model download
 - [ ] On-device details are shown, not yet offered into the citizen's profile (needs a review
       step like the operator side's)
-- [ ] Dewarping, finger removal
+- [x] Dewarping (curled and book pages, from traced edges or text lines) and finger removal,
+      for ordinary document pages; crumpled paper is not flattened
+- [ ] **On a device:** curl flattening and finger removal on real book pages, rolled
+      certificates and held pages, and the time each adds per page
 - [ ] **On a device:** check the new OpenCV paths (low-contrast fallback, ID card sheet, photo
       and signature presets) and the quality thresholds on real photos — tests cover only the
       pure parts

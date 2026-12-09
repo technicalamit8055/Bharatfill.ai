@@ -9,15 +9,18 @@
  *
  * Development builds without a cloud configured show the mockup's sample account
  * (`components/profile/demo.ts`) so the layout can be reviewed; nothing in it is live. Security
- * opens App lock (`app/security.tsx`) and Notifications opens the inbox in every build. Rows
- * that are still not built (dark mode, help) say so plainly and change nothing.
+ * opens App lock (`app/security.tsx`) and Notifications opens the inbox in every build. Help &
+ * Support explains the app with links to email support and the privacy policy; the gear opens
+ * the phone's settings for BharatDoc (permissions such as location and notifications). Rows that
+ * are still not built (dark mode, plans) say so plainly and change nothing.
  */
 
-import { Info } from 'lucide-react-native';
+import { CircleHelp, Info } from 'lucide-react-native';
 import Constants from 'expo-constants';
 import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Linking } from 'react-native';
 
 import { DEMO_PROFILE } from '../../components/profile/demo';
 import { ProfileScreen } from '../../components/profile/ProfileScreen';
@@ -25,8 +28,14 @@ import { updateCloudAccount } from '../../lib/cloud/account';
 import { cloudConfig } from '../../lib/cloud/config';
 import { useCloudProfile } from '../../lib/cloud/use-cloud-profile';
 import { useLeaveAccount } from '../../lib/cloud/use-leave-account';
-import { showDialog } from '../../lib/dialog/dialog-store';
+import { type DialogButton, showDialog } from '../../lib/dialog/dialog-store';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
+import {
+  legalPageUrl,
+  PRIVACY_POLICY_PATH,
+  supportEmail,
+  supportMailto,
+} from '../../lib/legal/links';
 import {
   appVersionOf,
   type ProfileMenuItem,
@@ -102,6 +111,36 @@ export default function ProfileRoute() {
     else router.push('/account-details');
   }, [comingSoon, router, state.status]);
 
+  const openHelp = useCallback(() => {
+    const email = supportEmail();
+    const privacyUrl = legalPageUrl(cloudConfig()?.apiUrl, PRIVACY_POLICY_PATH);
+    const open = (url: string) => () => {
+      Linking.openURL(url).catch(() => undefined);
+    };
+    const okButton: DialogButton = { text: t('common.ok'), style: 'cancel' };
+    const links: DialogButton[] = [];
+    if (email) {
+      links.push({
+        text: t('profile.help.email'),
+        onPress: open(supportMailto(email, t('profile.help.subject'))),
+      });
+    }
+    if (privacyUrl) links.push({ text: t('profile.help.privacy'), onPress: open(privacyUrl) });
+    const [first = okButton, ...rest] = [...links, okButton];
+    showDialog(t('profile.help.title'), t('profile.help.body'), [first, ...rest], {
+      tone: 'brand',
+      icon: CircleHelp,
+    });
+  }, [t]);
+
+  const openSettings = useCallback(() => {
+    Linking.openSettings().catch(() => {
+      showDialog(t('common.errorTitle'), t('profile.settingsFailed'), [{ text: t('common.ok') }], {
+        tone: 'danger',
+      });
+    });
+  }, [t]);
+
   const select = useCallback(
     (item: Exclude<ProfileMenuItem, 'language'>) => {
       if (item === 'personal' && !SHOW_DEMO && state.status === 'signed_in') {
@@ -122,22 +161,40 @@ export default function ProfileRoute() {
         router.push('/notifications');
         return;
       }
+      if (item === 'help') {
+        openHelp();
+        return;
+      }
       if (item !== 'about') {
         comingSoon(item);
         return;
       }
+      // Google Play asks apps that show government schemes to say plainly they are not a
+      // government app, and to link the privacy policy from inside the app.
+      const privacyUrl = legalPageUrl(cloudConfig()?.apiUrl, PRIVACY_POLICY_PATH);
+      const ok: DialogButton = { text: t('common.ok'), style: 'cancel' };
       showDialog(
         t('app.name'),
-        `${t('app.tagline')}\n\n${
+        `${t('app.tagline')}\n\n${t('profile.menu.about.disclaimer')}\n\n${
           appVersion
             ? t('profile.menu.about.subtitle', { version: appVersion })
             : t('profile.menu.about.subtitleUnknown')
         }`,
-        [{ text: t('common.ok') }],
+        privacyUrl
+          ? [
+              {
+                text: t('profile.menu.about.privacy'),
+                onPress: () => {
+                  Linking.openURL(privacyUrl).catch(() => undefined);
+                },
+              },
+              ok,
+            ]
+          : [ok],
         { tone: 'brand', icon: Info },
       );
     },
-    [appVersion, comingSoon, router, state.status, t],
+    [appVersion, comingSoon, openHelp, router, state.status, t],
   );
 
   return (
@@ -148,7 +205,7 @@ export default function ProfileRoute() {
         state={state}
         scheme={scheme}
         appVersion={appVersion}
-        onOpenSettings={() => comingSoon('settings')}
+        onOpenSettings={openSettings}
         onOpenAccount={openAccount}
         {...(SHOW_DEMO ? { onChangePhoto: () => comingSoon('photo') } : {})}
         onUpgrade={() => comingSoon('plan')}

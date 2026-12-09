@@ -1601,7 +1601,12 @@
     "khata_amount_too_large": "That amount is too large for one bill.",
     "khata_no_mobile": "This customer has no mobile number saved.",
     "khata_whatsapp_not_configured": "WhatsApp sending is not set up yet. Print the receipt instead.",
-    "khata_whatsapp_failed": "The WhatsApp message did not go out. Try again or print the receipt."
+    "khata_whatsapp_failed": "The WhatsApp message did not go out. Try again or print the receipt.",
+    "centres": {
+      "unavailable": "Centre search is not available right now. Please try again later.",
+      "rate_limited": "Too many searches. Please wait a minute and try again.",
+      "outside_india": "Centre search works only in India."
+    }
   },
   "privacy": {
     "sensitiveNotice": "Sensitive value. Revealing it is recorded in the audit log.",
@@ -1757,7 +1762,76 @@
   "legal": {
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
-    "security": "Security"
+    "security": "Security",
+    "appPrivacy": {
+      "metaTitle": "Privacy Policy — BharatDoc app",
+      "metaDescription": "What the BharatDoc app keeps on your phone, what it sends to us, and who can see it.",
+      "title": "Privacy Policy",
+      "subtitle": "BharatDoc app (Android)",
+      "updated": "Last updated: {date}",
+      "intro": "This policy explains what the BharatDoc app keeps on your phone, what it sends to us, and who can see it. BharatDoc is a private app made by Bharatfill (\"we\"). It is not a government app and is not linked to any government department. The app never applies, submits a form or makes a payment for you.",
+      "s1": {
+        "title": "What stays on your phone",
+        "body": "- Scans and files you add are kept on your phone, encrypted (AES-256) with a key held in your phone's secure storage.\n- The app reads the text on your documents on the phone, using Google ML Kit running on the device, to suggest a document type and make search work. This reading does not leave the phone.\n- Everyday documents (type \"Other\" or no type), documents you mark \"Only on this phone\", and family members' documents stay on the phone.\n- The details you give for Opportunities (birth year, education, state, category) are sealed on the phone and never uploaded. Schemes are matched on the phone.\n- App lock uses your phone's fingerprint, face or screen lock, or an app PIN. We never receive your fingerprint or face.\n- Reminders are scheduled on the phone. Their lock-screen text never names a document or a scheme."
+      },
+      "s2": {
+        "title": "Using the app without an account",
+        "body": "You can scan, store, export and share documents without signing in. Then nothing from your vault is sent to us. The app downloads the public list of schemes and application dates; that request carries no personal details."
+      },
+      "s3": {
+        "title": "If you sign in",
+        "body": "Signing in uses your mobile number and a one-time code sent by SMS. With an account we keep:\n- your mobile number, your name as written on your documents, and your preferred language;\n- a check value for your Vault PIN, so you can restore your documents on a new phone;\n- documents with a form type (for example Aadhaar, PAN, certificates, marksheets). These sync to our cloud by default so that a centre you approve can use them. Mark any document \"Only on this phone\" and it is not uploaded;\n- a record of which centre opened your documents, and when."
+      },
+      "s4": {
+        "title": "How synced documents are used",
+        "body": "Synced documents are stored encrypted, with a separate key for each account. To help fill forms at a centre you approve, our systems read the text and details on synced documents, including through an AI service provider that processes them on our behalf. The details read are added to your profile at the centres you approve."
+      },
+      "s5": {
+        "title": "Centres you approve",
+        "body": "A Common Service Centre or cyber cafe sees your synced documents and details only after you approve it in the app. A centre you approve keeps you in its customer list, and keeps copies of the documents you synced for as long as you keep them in the app, unless you lock that centre. You can stop a centre's access, or lock it, at any time from the app."
+      },
+      "s6": {
+        "title": "Who else receives data",
+        "body": "- Service providers that host our database and files, send sign-in SMS, and run AI reading for us, only to provide this service and under contract.\n- Google Firebase Authentication sends the sign-in SMS and checks the code. Google receives your mobile number for this, and information about the app and your phone to check that the request is genuine.\n- Google Play services: Google's document scanner and text reading run on your phone and do not upload your pages, but Google receives usage and performance information about these features.\n- Authorities, when the law requires it.\nWe do not sell your data. The app shows no ads and has no advertising or analytics trackers."
+      },
+      "s7": {
+        "title": "How long we keep it",
+        "body": "- Synced documents stay until you delete them. If you do not sign in for 24 months, we delete them, after warning you 30 and 7 days before.\n- When you delete your account, your account, your synced documents and their keys are deleted within 24 hours. The key is destroyed first, so any leftover copy cannot be read.\n- The record of centre access (centre, operator, time and document type) is kept for 3 years with the link to you removed."
+      },
+      "s8": {
+        "title": "Your choices",
+        "body": "- See, rename or delete any document in the app. Deleting a synced document deletes it from our cloud.\n- Correct your name in Profile → Personal Information.\n- Stop or lock a centre's access from the app.\n- Delete your account in the app, or as described on the account deletion page."
+      },
+      "s9": {
+        "title": "Contact",
+        "body": "For questions or requests about your data, write to {email}. If we change this policy, we will update the date at the top of this page."
+      },
+      "deleteLink": "How to delete your account",
+      "emailFallback": "the email address shown on our Google Play listing"
+    },
+    "deleteAccount": {
+      "metaTitle": "Delete your account — BharatDoc app",
+      "metaDescription": "How to delete your BharatDoc app account and what happens to your documents.",
+      "title": "Delete your account",
+      "subtitle": "BharatDoc app (Android)",
+      "s1": {
+        "title": "Delete in the app",
+        "body": "1. Open the app and go to Profile.\n2. Tap Personal Information.\n3. Tap Delete account and confirm. The app asks whether to remove your documents from this phone or keep them on the phone as an offline vault."
+      },
+      "s2": {
+        "title": "If you cannot open the app",
+        "body": "Write to {email} with the mobile number of the account. We confirm the request on that number before deleting anything."
+      },
+      "s3": {
+        "title": "What is deleted",
+        "body": "Your account, mobile number, name, language, Vault PIN check value, and every synced document with its key, within 24 hours."
+      },
+      "s4": {
+        "title": "What is kept",
+        "body": "- Documents on your phone, if you chose to keep them there.\n- The record of centre access (centre, operator, time and document type), for 3 years, with the link to you removed.\n- A centre's own customer record, including copies of documents you shared with it, is held by that centre. Ask the centre to delete it."
+      },
+      "privacyLink": "Privacy Policy"
+    }
   },
   "documentTools": {
     "title": "Document tools",

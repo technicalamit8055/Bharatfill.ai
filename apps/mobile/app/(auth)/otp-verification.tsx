@@ -6,12 +6,15 @@
  * Expects `?phone=+91XXXXXXXXXX` from the mobile-number step. A missing or malformed number
  * sends the citizen back there rather than showing an OTP screen for nobody.
  *
- * Cloud builds verify the code with Supabase, keep the session in SecureStore, then ask the
- * citizen API whether this number already has a vault (docs/VAULT_BRIDGE_DESIGN.md §3):
+ * Cloud builds verify the code (Firebase, exchanged for our session — or Supabase's own SMS in
+ * builds without Firebase; `lib/cloud/phone-sign-in.ts`), keep the session in SecureStore, then
+ * ask the citizen API whether this number already has a vault (docs/VAULT_BRIDGE_DESIGN.md §3):
  *   no account                 → profile setup (finish sign-up)
  *   account, key on this phone → into the app
  *   account, no key here       → restore (Vault PIN)
- * The code is never stored or logged; the citizen taps Verify themselves.
+ * The code is never stored or logged; the citizen taps Verify themselves — unless Android has
+ * verified the number on its own (Firebase reads the SMS, or verifies instantly), when sign-in
+ * carries on without a code.
  *
  * Offline builds behave as before: Verify and Resend say sign-in is not live yet, except that
  * development builds continue the demo walk-through to profile setup.
@@ -19,19 +22,22 @@
 
 import { CircleHelp } from 'lucide-react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { showDialog } from '../../lib/dialog/dialog-store';
 import { OtpVerificationScreen } from '../../components/registration/OtpVerificationScreen';
 import { OTP_TTL_SECONDS } from '../../lib/auth/otp';
 import { formatE164ForDisplay, nationalDigitsFromE164, toE164 } from '../../lib/auth/phone';
-import {
-  authFailureMessageKey,
-  requestPhoneOtp,
-  verifyPhoneOtp,
-} from '../../lib/cloud/auth-client';
+import { authFailureMessageKey, type AuthResult, type CloudSession } from '../../lib/cloud/auth-client';
 import { hasCloudDocumentKey, saveCloudSession } from '../../lib/cloud/cloud-store';
 import { cloudConfig } from '../../lib/cloud/config';
+import {
+  completeAutoVerifiedSignIn,
+  onSignInAutoVerified,
+  requestSignInCode,
+  signInAutoVerified,
+  verifySignInCode,
+} from '../../lib/cloud/phone-sign-in';
 import { citizenApi } from '../../lib/cloud/session';
 import { nextStepAfterSignIn, serverMessageKey } from '../../lib/cloud/sign-in-flow';
 import { useTranslation } from '../../lib/i18n/I18nProvider';
@@ -75,25 +81,16 @@ export default function OtpVerificationRoute() {
     );
   }, [t]);
 
-  const handleVerify = useCallback(
-    (code: string) => {
-      const config = cloudConfig();
-      if (!config || !nationalDigits) {
-        // Development-only demo walk-through. No code is checked. False in release builds.
-        if (__DEV__) {
-          router.replace('/(auth)/profile-setup');
-          return;
-        }
-        showUnavailable();
-        return;
-      }
+  /** Keeps the verified session, then routes by whether this number already has a vault. */
+  const finishSignIn = useCallback(
+    (verify: () => Promise<AuthResult<CloudSession>>) => {
       const api = citizenApi();
       if (!api || working.current) return;
       working.current = true;
 
       void (async () => {
         try {
-          const verified = await verifyPhoneOtp(config, toE164(nationalDigits), code);
+          const verified = await verify();
           if (!verified.ok) {
             showMessage(authFailureMessageKey(verified.reason));
             return;
@@ -115,8 +112,36 @@ export default function OtpVerificationRoute() {
         }
       })();
     },
-    [nationalDigits, router, showMessage, showUnavailable, t],
+    [router, showMessage, t],
   );
+
+  const handleVerify = useCallback(
+    (code: string) => {
+      const config = cloudConfig();
+      if (!config || !nationalDigits) {
+        // Development-only demo walk-through. No code is checked. False in release builds.
+        if (__DEV__) {
+          router.replace('/(auth)/profile-setup');
+          return;
+        }
+        showUnavailable();
+        return;
+      }
+      const e164 = toE164(nationalDigits);
+      finishSignIn(() => verifySignInCode(config, e164, code));
+    },
+    [finishSignIn, nationalDigits, router, showUnavailable],
+  );
+
+  // Android verified the number by itself (before this screen opened, or while it is open):
+  // carry on without a code.
+  useEffect(() => {
+    const config = cloudConfig();
+    if (!config || !nationalDigits) return undefined;
+    const carryOn = () => finishSignIn(() => completeAutoVerifiedSignIn(config));
+    if (signInAutoVerified()) carryOn();
+    return onSignInAutoVerified(carryOn);
+  }, [finishSignIn, nationalDigits]);
 
   const handleResend = useCallback(() => {
     const config = cloudConfig();
@@ -124,7 +149,7 @@ export default function OtpVerificationRoute() {
       showUnavailable();
       return;
     }
-    void requestPhoneOtp(config, toE164(nationalDigits)).then((result) => {
+    void requestSignInCode(config, toE164(nationalDigits), true).then((result) => {
       if (result.ok) setExpiresAt(Date.now() + OTP_TTL_SECONDS * 1000);
       else showMessage(authFailureMessageKey(result.reason));
     });

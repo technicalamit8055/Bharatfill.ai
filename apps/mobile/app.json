@@ -1,8 +1,9 @@
 {
   "expo": {
-    "name": "Bharatfill",
+    "name": "BharatDoc",
     "slug": "bharatfill-citizen",
     "version": "0.1.0",
+    "icon": "./assets/app-icon/icon.png",
     "orientation": "portrait",
     "scheme": "bharatfill",
     "userInterfaceStyle": "light",
@@ -14,15 +15,30 @@
     },
     "android": {
       "package": "ai.bharatfill.citizen",
-      "allowBackup": false
+      "versionCode": 1,
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/app-icon/adaptive-foreground.png",
+        "backgroundImage": "./assets/app-icon/adaptive-background.png",
+        "monochromeImage": "./assets/app-icon/adaptive-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO"
+      ]
     },
     "plugins": [
       "expo-router",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Bharatfill opens your photos only when you choose one to add to your vault.",
-          "cameraPermission": "Bharatfill uses the camera to scan your documents. Scans are encrypted and kept on this phone.",
+          "photosPermission": "BharatDoc opens your photos only when you choose one to add to your vault.",
+          "cameraPermission": "BharatDoc uses the camera to scan your documents. Scans are encrypted and kept on this phone.",
           "microphonePermission": false
         }
       ],
@@ -31,7 +47,14 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Bharatfill uses Face ID to unlock the app, so only you can open your documents."
+          "faceIDPermission": "BharatDoc uses Face ID to unlock the app, so only you can open your documents."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/app-icon/notification-icon.png",
+          "color": "#0B4FE0"
         }
       ]
     ],

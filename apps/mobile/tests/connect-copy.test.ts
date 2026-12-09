@@ -34,9 +34,10 @@ const RENDERED_KEYS = [
   'common.loading',
   'common.retry',
   ...Object.keys(en.connect.nearby).map((key) => `connect.nearby.${key}`),
-  ...Object.keys(en.connect.finder)
-    .filter((key) => key !== 'views')
-    .map((key) => `connect.finder.${key}`),
+  ...Object.entries(en.connect.finder)
+    .filter(([, value]) => typeof value === 'string')
+    .map(([key]) => `connect.finder.${key}`),
+  ...Object.keys(en.connect.finder.failed).map((reason) => `connect.finder.failed.${reason}`),
   ...NEARBY_VIEWS.map((view) => `connect.finder.views.${view}`),
   ...CSC_OFFERINGS.map((offering) => `connect.offerings.${offering}`),
   'connect.services.title',
@@ -45,13 +46,14 @@ const RENDERED_KEYS = [
     `connect.services.${topic}.title`,
     `connect.services.${topic}.caption`,
   ]),
-  // A centre's Connect button, on Nearby and centre details: not live yet.
-  'connect.unavailable.share_document',
-  'connect.unavailable.location',
-  'connect.unavailable.directions',
-  'connect.unavailable.notify',
-  'connect.unavailable.call',
-  'connect.unavailable.service',
+  // A centre's buttons, on Nearby and centre details (lib/connect/use-centre-actions.ts).
+  ...Object.keys(en.connect.links).map((key) => `connect.links.${key}`),
+  ...Object.keys(en.connect.alert).map((key) => `connect.alert.${key}`),
+  ...Object.keys(en.connect.share).map((key) => `connect.share.${key}`),
+  ...CSC_OFFERINGS.map((offering) => `connect.serviceInfo.${offering}`),
+  'connect.serviceInfo.askFirst',
+  'common.cancel',
+  'common.close',
   ...Object.entries(en.connect.centre)
     .filter(([, value]) => typeof value === 'string')
     .map(([key]) => `connect.centre.${key}`),
@@ -86,6 +88,16 @@ const PLACEHOLDERS: Record<string, readonly string[]> = {
   'connect.centre.am': ['{time}'],
   'connect.centre.pm': ['{time}'],
   'connect.access.more': ['{count}'],
+  'connect.centre.dayLine': ['{day}', '{times}'],
+  'connect.links.callTitle': ['{name}'],
+  'connect.links.callBody': ['{phone}'],
+  'connect.alert.openNowBody': ['{name}'],
+  'connect.alert.notificationBody': ['{name}'],
+  'connect.alert.setBody': ['{name}', '{when}'],
+  'connect.alert.today': ['{time}'],
+  'connect.alert.tomorrow': ['{time}'],
+  'connect.alert.onDay': ['{day}', '{time}'],
+  'connect.share.title': ['{name}'],
 };
 
 function lookup(dictionary: unknown, key: string): unknown {
@@ -126,14 +138,22 @@ describe('connect copy', () => {
     expect(keys(hi.connect).sort()).toEqual(keys(en.connect).sort());
   });
 
-  it('tells the citizen nothing was shared or located when a feature is not live', () => {
-    expect(en.connect.unavailable.share_document).toMatch(/nothing has been shared/i);
-    expect(en.connect.unavailable.location).toMatch(/location has not been used/i);
+  it('tells the citizen how much of their location is used before asking for it', () => {
+    expect(en.connect.finder.idle).toMatch(/about 1 km/i);
+    expect(hi.connect.finder.idle).toMatch(/1 km/);
+  });
+
+  it('says Connect shares nothing by itself and can be stopped', () => {
+    expect(en.connect.share.body).toMatch(/mobile number/i);
+    expect(en.connect.share.body).toMatch(/stop it at any time/i);
+  });
+
+  it('credits Google for the listings', () => {
+    expect(en.connect.finder.attribution).toMatch(/Google Maps/);
   });
 
   it('offers no placeholder actions on the Connect tab', () => {
     expect(en.connect).not.toHaveProperty('actions');
-    expect(en.connect.unavailable).not.toHaveProperty('connections');
-    expect(en.connect.unavailable).not.toHaveProperty('request_help');
+    expect(en.connect).not.toHaveProperty('unavailable');
   });
 });

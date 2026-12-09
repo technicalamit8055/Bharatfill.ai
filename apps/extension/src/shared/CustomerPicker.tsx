@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { send } from './send';
-import { AlertIcon, CheckIcon, LinkIcon, SearchIcon } from './Brand';
+import { CheckIcon, GlobeIcon, LinkIcon, LockIcon, PhoneIcon, SearchIcon, UserIcon } from './Brand';
+import type { Copy } from './i18n';
 import type { CustomerSummary, RoamingSearchResult } from './messages';
 
 /** A query worth asking the rest of the Assistigo network about (§7.4.3, migration 0024). */
@@ -28,9 +29,11 @@ function initials(displayName: string): string {
 export function CustomerPicker({
   selected,
   onSelect,
+  copy,
 }: {
   selected: CustomerSummary | null;
   onSelect: (customer: CustomerSummary) => void;
+  copy: Copy;
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CustomerSummary[]>([]);
@@ -70,7 +73,7 @@ export function CustomerPicker({
         });
         setSearching(false);
         if (response.ok) setResults(response.data.customers);
-        else setError('Could not search right now.');
+        else setError(copy.searchFailed);
       })();
     }, 250);
 
@@ -97,7 +100,7 @@ export function CustomerPicker({
     });
     setRoamingSearching(false);
     if (response.ok) setRoamingResults(response.data.customers);
-    else setRoamingError('Could not reach the Assistigo network right now.');
+    else setRoamingError(copy.networkFailed);
   };
 
   const linkAndChoose = async (customerId: string) => {
@@ -108,7 +111,7 @@ export function CustomerPicker({
     });
     setLinkingId(null);
     if (response.ok) choose(response.data.customer);
-    else setRoamingError('Could not link this customer. Try again.');
+    else setRoamingError(copy.linkFailed);
   };
 
   const selectRoamingResult = (result: RoamingSearchResult) => {
@@ -126,59 +129,69 @@ export function CustomerPicker({
   return (
     <div className="stack-sm">
       {selected ? (
-        <div className="customer-bar">
-          <div className="row">
-            <div className="avatar" aria-hidden="true">
-              {initials(selected.displayName)}
-            </div>
-            <div className="grow">
-              <div className="strong truncate">
-                {selected.displayName}
-                {selected.isRoaming ? (
-                  <span className="badge badge-brand">
-                    {selected.accessStatus === 'granted' ? ' 🟢 Access open' : ' 🔒 Locked'}
-                  </span>
-                ) : null}
-              </div>
-              <div className="tiny muted truncate">
-                {selected.mobileLast4 ? `••••${selected.mobileLast4}` : 'no mobile on file'}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-ghost tiny"
-              onClick={() => setOpen((value) => !value)}
-              aria-expanded={open}
-            >
-              {open ? 'Cancel' : 'Change'}
-            </button>
+        <div className="customer-card">
+          <div className="avatar avatar-lg" aria-hidden="true">
+            {initials(selected.displayName)}
           </div>
+          <div className="grow">
+            <div className="eyebrow">{copy.fillingFor}</div>
+            {/* Operator-entered text, rendered as text — never as markup (§19.6). */}
+            <div className="customer-name truncate">{selected.displayName}</div>
+            <div className="customer-meta">
+              <span className="row" style={{ gap: 4 }}>
+                <PhoneIcon size={12} />
+                {selected.mobileLast4 ? `••••${selected.mobileLast4}` : copy.noMobile}
+              </span>
+              {selected.isRoaming ? (
+                <span
+                  className={`badge ${selected.accessStatus === 'granted' ? 'badge-ok' : 'badge-warn'}`}
+                >
+                  {selected.accessStatus === 'granted' ? (
+                    <CheckIcon size={11} />
+                  ) : (
+                    <LockIcon size={11} />
+                  )}
+                  {selected.accessStatus === 'granted' ? copy.accessOpen : copy.accessLocked}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+          >
+            {open ? copy.cancel : copy.change}
+          </button>
         </div>
       ) : (
-        <div className="notice notice-warn">
-          <AlertIcon size={13} />
-          <span>Select a customer before filling any form.</span>
+        <div className="customer-card customer-card-empty">
+          <div className="avatar avatar-lg avatar-empty" aria-hidden="true">
+            <UserIcon size={18} />
+          </div>
+          <div className="grow strong">{copy.selectCustomerFirst}</div>
         </div>
       )}
 
       {showSearch ? (
         <>
           <div className="search-wrap">
-            <SearchIcon size={13} />
+            <SearchIcon size={15} />
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, mobile or code"
-              aria-label="Search customers"
-              autoFocus={open}
+              placeholder={copy.searchPlaceholder}
+              aria-label={copy.searchLabel}
+              autoFocus={open || !selected}
             />
           </div>
 
           {searching ? (
             <p className="tiny muted row">
               <span className="spinner spinner-ink" />
-              Searching…
+              {copy.searching}
             </p>
           ) : null}
 
@@ -189,7 +202,7 @@ export function CustomerPicker({
           ) : null}
 
           {!searching && query.trim().length >= 2 && results.length === 0 && !error ? (
-            <p className="tiny muted">No customer matches that.</p>
+            <p className="tiny muted">{copy.noMatch}</p>
           ) : null}
 
           {results.length > 0 ? (
@@ -203,17 +216,20 @@ export function CustomerPicker({
                     className="result-item"
                     onClick={() => choose(customer)}
                   >
-                    <span className="spread">
-                      <span className="grow truncate">
+                    <span className="avatar" aria-hidden="true">
+                      {initials(customer.displayName)}
+                    </span>
+                    <span className="grow">
+                      <span className="strong truncate" style={{ display: 'block' }}>
                         {/* Operator-entered text, rendered as text — never as markup (§19.6). */}
                         {customer.displayName}
                       </span>
-                      {isSelected ? <CheckIcon size={13} className="muted" /> : null}
+                      <span className="tiny muted truncate" style={{ display: 'block' }}>
+                        {/* Mobile + name identify a customer; the internal code is not shown. */}
+                        {customer.mobileLast4 ? `••••${customer.mobileLast4}` : ''}
+                      </span>
                     </span>
-                    <span className="tiny muted truncate" style={{ display: 'block' }}>
-                      {/* Mobile + name identify a customer; the internal code is not shown. */}
-                      {customer.mobileLast4 ? `••••${customer.mobileLast4}` : ''}
-                    </span>
+                    {isSelected ? <CheckIcon size={15} className="text-ok" /> : null}
                   </button>
                 );
               })}
@@ -232,16 +248,19 @@ export function CustomerPicker({
           !roamingResults ? (
             <button
               type="button"
-              className="btn-ghost btn-block tiny"
+              className="btn-secondary btn-block btn-sm"
               disabled={roamingSearching}
               onClick={() => void searchNetwork()}
             >
               {roamingSearching ? (
                 <>
-                  <span className="spinner spinner-ink" /> Searching the network…
+                  <span className="spinner spinner-ink" /> {copy.searchingNetwork}
                 </>
               ) : (
-                <>🌐 Search Assistigo Network for {trimmedQuery}</>
+                <>
+                  <GlobeIcon size={14} />
+                  {copy.searchNetwork(trimmedQuery)}
+                </>
               )}
             </button>
           ) : null}
@@ -254,27 +273,28 @@ export function CustomerPicker({
 
           {roamingResults ? (
             roamingResults.length === 0 ? (
-              <p className="tiny muted">No customer on the network matches that number.</p>
+              <p className="tiny muted">{copy.networkNoMatch}</p>
             ) : (
               <div className="card card-flush result-list">
                 {roamingResults.map((customer) => (
                   <div key={customer.customerId} className="result-item">
-                    <span className="spread">
-                      <span className="grow truncate">
-                        {customer.displayName}
-                        <span className="badge badge-brand"> 🌐</span>
-                      </span>
+                    <span className="avatar avatar-network" aria-hidden="true">
+                      <GlobeIcon size={14} />
                     </span>
-                    <span className="tiny muted truncate" style={{ display: 'block' }}>
-                      {customer.mobileLast4 ? `••••${customer.mobileLast4}` : ''}
-                      {customer.state ? ` · ${customer.state}` : ''}
-                      {/* Signed up in the app themselves (migration 0041); otherwise identical. */}
-                      {customer.fromApp ? ' · 📱 BharatDoc app' : ''}
+                    <span className="grow">
+                      <span className="strong truncate" style={{ display: 'block' }}>
+                        {customer.displayName}
+                      </span>
+                      <span className="tiny muted truncate" style={{ display: 'block' }}>
+                        {customer.mobileLast4 ? `••••${customer.mobileLast4}` : ''}
+                        {customer.state ? ` · ${customer.state}` : ` · ${copy.otherCentre}`}
+                        {/* Signed up in the app themselves (migration 0041); otherwise identical. */}
+                        {customer.fromApp ? ` · ${copy.fromApp}` : ''}
+                      </span>
                     </span>
                     <button
                       type="button"
-                      className="btn-ghost tiny"
-                      style={{ marginTop: 4 }}
+                      className="btn-secondary btn-sm"
                       disabled={linkingId === customer.customerId}
                       onClick={() =>
                         customer.isLinked
@@ -283,7 +303,7 @@ export function CustomerPicker({
                       }
                     >
                       <LinkIcon size={12} />
-                      {customer.isLinked ? 'Select' : '+ Link to counter'}
+                      {customer.isLinked ? copy.select : copy.linkToCounter}
                     </button>
                   </div>
                 ))}

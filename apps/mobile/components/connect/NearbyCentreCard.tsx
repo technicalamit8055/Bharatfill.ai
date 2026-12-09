@@ -43,7 +43,13 @@ export function NearbyCentreCard({
   const { t } = useTranslation();
   const distance = distanceMessage(centre.distanceMeters, 'short');
   const distanceLabel = t(distance.key, distance.values);
-  const status = t(centre.openNow ? 'connect.nearby.openNow' : 'connect.finder.closedNow');
+  const status = t(
+    centre.openNow === null
+      ? 'connect.nearby.hoursUnknown'
+      : centre.openNow
+        ? 'connect.nearby.openNow'
+        : 'connect.finder.closedNow',
+  );
   const chips = offeringChips(centre.offerings);
 
   return (
@@ -173,7 +179,7 @@ export function NearbyCentreCard({
           </Text>
         </Pressable>
 
-        {centre.openNow ? (
+        {centre.openNow !== false ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('connect.finder.connectTo', { name: centre.name })}

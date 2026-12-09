@@ -280,7 +280,8 @@ function intersect(p: Line, q: Line): Point | null {
   return { x: (p.c * q.b - q.c * p.b) / det, y: (p.a * q.c - q.a * p.c) / det };
 }
 
-function onFrameBorder(p: Point, q: Point, size: Size): boolean {
+/** Whether the side from `p` to `q` lies along the frame's own border (a page running past it). */
+export function onFrameBorder(p: Point, q: Point, size: Size): boolean {
   const w = size.width - 1;
   const h = size.height - 1;
   return (

@@ -55,6 +55,7 @@ import {
   studioPhotoAvailable,
 } from './document-vision';
 import { nextRotation, type PageRotation, type Quad, sameQuad } from './geometry';
+import { pageCleanup } from './page-cleanup';
 import type { QualityIssue } from './photo-quality';
 import { presetDefaultFilter, presetPageLimit, type ScanPreset } from './presets';
 
@@ -247,6 +248,7 @@ async function processNow(id: string): Promise<void> {
       rotation: page.rotation,
       previews: wantPreviews,
       preset: state.preset,
+      cleanup: pageCleanup(page.source, state.preset),
     });
     const current = findPage(id);
     if (!current || current.revision !== revision) {

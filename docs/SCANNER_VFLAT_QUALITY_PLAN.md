@@ -376,9 +376,31 @@ against vFlat. Where the plan's numbers lost detail, the measured design replace
   already cleaned page. The in-app pipeline stays for presets, iOS, phones without Play
   services, and anything the citizen switches to. A request to go back to the plan's fixed
   85 / 195 curve and 96px closing was declined: both were measured and replaced above.
+- **Curled pages** (`page-curves.ts`, `curl-strips.ts`, `text-lines.ts`, 2026-12): an outline
+  whose straight sides fail the edge test is accepted when each side traces as a bowed page edge
+  with paper inside (a Viterbi path over brightness steps along the side's normal, only the
+  outermost edge-like step at full weight, refined to sub-pixel and fitted with a robust sine
+  series). Its corners move onto the traced edges (at most 20px at 1080px), skipping a side still
+  bending steeply into a corner (a book's spine). When opposite sides bend by 0.8% of their
+  length or more, the page is cut into 48 strips of equal true width between them — each rung's
+  depth from its length in the photo (pinhole camera, focal length 0.75 of the long side) — and
+  each strip is warped flat; the page's aspect is the corners' times the arc-over-chord gain.
+  Otherwise, and for Google's scanner's pages, text lines are found on a 1000px adaptive-threshold
+  copy (ruled lines removed first) and two bent rails fitted to them jointly (Gauss–Newton,
+  Tukey weights); flattened only when the bend is 0.6–12% of the page's height and the fit beats
+  straight slanted rows by 1.6×. On rendered book, rolled and sideways pages the edge path takes
+  line wobble from 5–9px to 1–3px with rules landing within 1.2% of the page; the text-line path
+  roughly halves it, but cannot undo the spine's squeeze (no camera for a cropped page).
+- **Fingers** (`finger-mask.ts`, 2026-12): on a 480px copy of the flat page, skin is YCrCb Cr
+  133–180, Cb 77–135, Cr − Cb ≥ 10, at least 8 redder than the paper and at most 0.9 of the
+  paper's local brightness. A patch counts as a finger when it touches one edge along 3–35% of
+  it, reaches at most 30% in, covers 0.05–6% of the page and fills 45–90% of its box (not a
+  printed photo's rectangle, not line art). It is grown by 1.2% and filled with the median
+  colour of the paper ring around it.
 - **Not solved**: a page on a light, low-contrast desk can still be missed when its edge is
-  under the stretch's reach (falls back to the full frame for manual cropping), curled pages are
-  not dewarped, and fingers holding the page are not removed. Light print is still
+  under the stretch's reach (falls back to the full frame for manual cropping), and crumpled
+  paper is not flattened; the curl and finger steps are measured on rendered pages only, not yet
+  on phone photos. Light print is still
   whitened with the shadows when it cannot be told from one by shape: a seal a shadow's edge
   runs across, one touching the page's edge, a soft-edged watermark, or a tint over more than a
   quarter of the page. A hard-edged shadow lying wholly inside the page is now left grey.

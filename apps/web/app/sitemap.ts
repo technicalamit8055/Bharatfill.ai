@@ -16,5 +16,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8,
     })),
     { url: absoluteUrl('/changelog'), changeFrequency: 'weekly', priority: 0.5 },
+    { url: absoluteUrl('/legal/app-privacy'), changeFrequency: 'monthly', priority: 0.3 },
+    { url: absoluteUrl('/legal/delete-account'), changeFrequency: 'monthly', priority: 0.3 },
   ];
 }

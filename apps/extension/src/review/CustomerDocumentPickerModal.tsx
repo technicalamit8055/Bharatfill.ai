@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   fileMatchesAccept,
   type DocumentCategory,
@@ -14,10 +14,15 @@ import {
   EyeIcon,
   FileTextIcon,
   FolderIcon,
+  GradCapIcon,
+  IdCardIcon,
   ImageIcon,
+  PortraitIcon,
   SearchIcon,
   ShieldIcon,
+  SignatureIcon,
 } from '../shared/Brand';
+import { copyFor, type Copy, type Locale } from '../shared/i18n';
 import type { CustomerDocument } from '../shared/messages';
 
 /**
@@ -35,47 +40,12 @@ export type PickerSlot = {
 };
 
 /**
- * English labels for `documents.document_type`.
- *
- * Deliberately a local copy of the English half of `DOCUMENT_TYPE_LABELS` rather than an import
- * from `@assistigo/core`: that barrel is also the customer schema, the billing plans and the
- * scheme catalogue, and the extension currently pulls it in as types only. A label map is not
- * worth putting all of that into the side panel bundle — the same reasoning as the subpath
- * import in `shared/messages.ts`.
+ * The chip groups, in the order they are shown. Labels come from the locale's copy
+ * (`copy.vault.groups`), so a missing Hindi label is a compile error.
  */
-export const DOCUMENT_TYPE_LABEL: Record<string, string> = {
-  aadhaar_like: 'Aadhaar-like ID',
-  pan: 'PAN card',
-  voter_id: 'Voter ID',
-  marksheet_10: 'Class 10 marksheet',
-  marksheet_12: 'Class 12 marksheet',
-  marksheet_graduation: 'Graduation marksheet',
-  caste_certificate: 'Caste certificate',
-  income_certificate: 'Income certificate',
-  residence_certificate: 'Residence certificate',
-  photo: 'Photograph',
-  signature: 'Signature',
-  receipt: 'Receipt',
-  application_pdf: 'Application PDF',
-  generic: 'Other document',
-  unknown: 'Unclassified',
-};
+const GROUP_KEYS = ['all', 'identity', 'education', 'media', 'other'] as const;
 
-const TOOL_TYPE_LABEL: Record<string, string> = {
-  photo: 'Prepared photo',
-  signature: 'Prepared signature',
-  pdf: 'Prepared PDF',
-};
-
-const GROUPS = [
-  { key: 'all', label: 'All' },
-  { key: 'identity', label: 'Identity & address' },
-  { key: 'education', label: 'Educational' },
-  { key: 'media', label: 'Photos & signatures' },
-  { key: 'other', label: 'Other' },
-] as const;
-
-type GroupKey = (typeof GROUPS)[number]['key'];
+type GroupKey = (typeof GROUP_KEYS)[number];
 type FileGroupKey = Exclude<GroupKey, 'all'>;
 
 const IDENTITY_TYPES = new Set([
@@ -107,12 +77,59 @@ function documentGroup(doc: CustomerDocument): FileGroupKey {
   return 'other';
 }
 
+/**
+ * `documents.document_type` in the operator's language, or null for a type this build does not
+ * know. A local copy in `i18n.ts` rather than `DOCUMENT_TYPE_LABELS` from `@assistigo/core`:
+ * that barrel also carries the customer schema, billing plans and scheme catalogue, which are
+ * not worth putting into the side panel bundle for one label map.
+ */
+export function documentTypeName(type: string | null | undefined, copy: Copy): string | null {
+  if (!type) return null;
+  return (copy.vault.docTypes as Record<string, string | undefined>)[type] ?? null;
+}
+
 /** What the file is, in the operator's words: its classified type, or what tool prepared it. */
-function documentTypeLabel(doc: CustomerDocument): string {
-  const fromType = doc.documentType ? DOCUMENT_TYPE_LABEL[doc.documentType] : undefined;
+function documentTypeLabel(doc: CustomerDocument, copy: Copy): string {
+  const fromType = documentTypeName(doc.documentType, copy);
   if (fromType) return fromType;
-  const fromTool = doc.toolType ? TOOL_TYPE_LABEL[doc.toolType] : undefined;
-  return fromTool ?? 'Document';
+  const fromTool = doc.toolType
+    ? (copy.vault.toolTypes as Record<string, string | undefined>)[doc.toolType]
+    : undefined;
+  return fromTool ?? copy.vault.documentFallback;
+}
+
+/** The coloured tile on each card: what kind of paper this is, at a glance. */
+function FileTile({ doc, chosen }: { doc: CustomerDocument; chosen: boolean }) {
+  const group = documentGroup(doc);
+  const isSignature = doc.documentType === 'signature' || doc.toolType === 'signature';
+  const tone = group === 'media' ? (isSignature ? 'sign' : 'photo') : group;
+
+  let icon: ReactNode;
+  if (group === 'identity') icon = <IdCardIcon size={20} />;
+  else if (group === 'education') icon = <GradCapIcon size={20} />;
+  else if (isSignature) icon = <SignatureIcon size={20} />;
+  else if (group === 'media') icon = <PortraitIcon size={20} />;
+  else if (doc.mimeType.startsWith('image/')) icon = <ImageIcon size={20} />;
+  else icon = <FileTextIcon size={20} />;
+
+  return (
+    <span className={`vtile vtile-${tone}`} aria-hidden="true">
+      {icon}
+      {chosen ? (
+        <span className="vtile__check">
+          <CheckIcon size={10} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function GroupIcon({ group }: { group: GroupKey }) {
+  if (group === 'identity') return <IdCardIcon size={13} />;
+  if (group === 'education') return <GradCapIcon size={13} />;
+  if (group === 'media') return <PortraitIcon size={13} />;
+  if (group === 'other') return <FileTextIcon size={13} />;
+  return <FolderIcon size={13} />;
 }
 
 const MIME_GROUP_NOUN: Record<string, string> = {
@@ -160,10 +177,11 @@ export function describeAccept(accept: string | null | undefined): string | null
 export function attachRejection(
   accept: string | null | undefined,
   file: { filename: string; mimeType: string },
+  copy: Copy = copyFor('en'),
 ): string | null {
   if (fileMatchesAccept(accept, file)) return null;
   const phrase = describeAccept(accept);
-  return phrase ? `This box accepts ${phrase} only` : 'This box does not accept this file type';
+  return phrase ? copy.vault.takesOnly(phrase) : copy.vault.wrongType;
 }
 
 /** Which preview surface a file gets. The slot's own category breaks a tie between image kinds. */
@@ -179,14 +197,19 @@ function previewCategory(
   return 'pdf';
 }
 
-function formatKb(bytes: number): string {
-  return `${Math.round(bytes / 1024)} KB`;
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: Locale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString(locale === 'hi' ? 'hi-IN' : 'en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 /**
@@ -203,11 +226,17 @@ function formatDate(iso: string): string {
  * box would reject stays listed, previewable and downloadable — it can still be uploaded by hand
  * — but it cannot be ticked, because attaching it would only produce a `file_type_rejected` skip
  * at fill time, and the operator would find that out after pressing Fill instead of before.
+ *
+ * No thumbnails, on purpose: each preview mints an audited signed URL, so drawing every card's
+ * image would log an access to every file on the profile just for opening the vault. The
+ * coloured type tile says what a file is; "View" fetches the bytes for one file the operator
+ * actually wants to look at.
  */
 export function CustomerDocumentPickerModal({
   customerId,
   slot,
   selectedId,
+  locale,
   onSelect,
   onClear,
   onClose,
@@ -216,12 +245,15 @@ export function CustomerDocumentPickerModal({
   /** Null browses the vault read-only, with no upload box to assign anything to. */
   slot: PickerSlot | null;
   selectedId: string | null;
+  locale: Locale;
   onSelect: (doc: CustomerDocument) => void;
   onClear: () => void;
   onClose: () => void;
 }) {
+  const copy = copyFor(locale);
+  const t = copy.vault;
   const [documents, setDocuments] = useState<CustomerDocument[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<'locked' | 'failed' | null>(null);
   const [group, setGroup] = useState<GroupKey>('all');
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
@@ -243,11 +275,7 @@ export function CustomerDocumentPickerModal({
       }
       // Told apart because they ask different things of the operator: a locked roaming customer
       // needs the citizen's consent, everything else needs another try.
-      setLoadError(
-        response.error === 'roaming_access_locked'
-          ? 'This customer is registered at another centre. Ask them to approve access first.'
-          : 'Could not load this customer’s documents. Check the connection and try again.',
-      );
+      setLoadError(response.error === 'roaming_access_locked' ? 'locked' : 'failed');
     });
 
     return () => {
@@ -283,16 +311,42 @@ export function CustomerDocumentPickerModal({
       if (needle === '') return true;
       return (
         doc.filename.toLowerCase().includes(needle) ||
-        documentTypeLabel(doc).toLowerCase().includes(needle)
+        documentTypeLabel(doc, copy).toLowerCase().includes(needle) ||
+        // The English name too, so "aadhaar" still finds it with the panel in Hindi.
+        documentTypeLabel(doc, copyFor('en')).toLowerCase().includes(needle)
       );
     });
-  }, [documents, group, query]);
+  }, [documents, group, query, copy]);
+
+  /**
+   * Picking for a box, the files it would refuse move out of the way into a closed fold at the
+   * bottom: they stay one tap away (to view, or to upload by hand), but the files that fit are
+   * the ones the operator sees first.
+   */
+  const { fits, misfits } = useMemo(() => {
+    if (!slot) return { fits: visible, misfits: [] as CustomerDocument[] };
+    const fit: CustomerDocument[] = [];
+    const misfit: CustomerDocument[] = [];
+    for (const doc of visible) (fileMatchesAccept(slot.accept, doc) ? fit : misfit).push(doc);
+    return { fits: fit, misfits: misfit };
+  }, [slot, visible]);
+
+  /**
+   * "All" with no search reads as a tidy shelf: one titled section per group. Any narrowing —
+   * a chip or a search — is already a single answer, so it is shown as one plain list.
+   */
+  const sections = useMemo(() => {
+    if (group !== 'all' || query.trim() !== '') return [{ key: null, docs: fits }];
+    return GROUP_KEYS.filter((key): key is FileGroupKey => key !== 'all')
+      .map((key) => ({ key, docs: fits.filter((doc) => documentGroup(doc) === key) }))
+      .filter((section) => section.docs.length > 0);
+  }, [group, query, fits]);
 
   const acceptPhrase = slot ? describeAccept(slot.accept) : null;
 
   /** Why this file cannot go into this box, or null when it can — and in vault mode, never. */
   const rejectionFor = (doc: CustomerDocument): string | null =>
-    slot ? attachRejection(slot.accept, doc) : null;
+    slot ? attachRejection(slot.accept, doc, copy) : null;
 
   const download = async (doc: CustomerDocument) => {
     setDownloadStates((current) => ({ ...current, [doc.id]: 'working' }));
@@ -320,10 +374,112 @@ export function CustomerDocumentPickerModal({
     }, 2500);
   };
 
+  const openPreview = (doc: CustomerDocument) =>
+    setPreview({
+      id: doc.id,
+      kind: doc.kind,
+      filename: doc.filename,
+      sizeBytes: doc.sizeBytes,
+      width: doc.width,
+      height: doc.height,
+      mimeType: doc.mimeType,
+      category: previewCategory(doc, slot?.category ?? null),
+      preset: slot?.preset ?? null,
+    });
+
   const previewedDocument = preview
     ? ((documents ?? []).find((doc) => doc.id === preview.id) ?? null)
     : null;
   const previewRejection = previewedDocument ? rejectionFor(previewedDocument) : null;
+
+  const renderCard = (doc: CustomerDocument) => {
+    const rejection = rejectionFor(doc);
+    const chosen = selectedId === doc.id;
+    const downloadState = downloadStates[doc.id];
+    const typeLabel = documentTypeLabel(doc, copy);
+    const showDimensions = documentGroup(doc) === 'media' && doc.width && doc.height;
+
+    return (
+      <article
+        key={`${doc.kind}:${doc.id}`}
+        className={`vcard${chosen ? ' vcard-on' : ''}${rejection ? ' vcard-off' : ''}`}
+      >
+        <button
+          type="button"
+          className="vcard__main"
+          aria-label={t.viewFile(typeLabel)}
+          onClick={() => openPreview(doc)}
+        >
+          <FileTile doc={doc} chosen={chosen} />
+          <span className="vcard__text">
+            <span className="vcard__title">{typeLabel}</span>
+            {/* Stored filename, rendered as text — never as markup. */}
+            <span className="vcard__file" title={doc.filename}>
+              {doc.filename}
+            </span>
+            <span className="vcard__meta">
+              <span>{formatSize(doc.sizeBytes)}</span>
+              {showDimensions ? (
+                <span>
+                  {doc.width}×{doc.height}
+                </span>
+              ) : null}
+              <span>{formatDate(doc.createdAt, locale)}</span>
+              {doc.kind === 'derivative' ? (
+                <span className="vcard__ready">
+                  <CheckIcon size={10} />
+                  {t.portalReady}
+                </span>
+              ) : null}
+            </span>
+          </span>
+        </button>
+
+        {rejection ? (
+          <p className="vcard__warn">
+            <AlertIcon size={12} />
+            {rejection}
+          </p>
+        ) : null}
+
+        <div className="vcard__actions">
+          <button type="button" className="vbtn" onClick={() => openPreview(doc)}>
+            <EyeIcon size={14} />
+            {t.view}
+          </button>
+          <button
+            type="button"
+            className="vbtn"
+            disabled={downloadState === 'working'}
+            onClick={() => void download(doc)}
+          >
+            {downloadState === 'working' ? (
+              <span className="spinner spinner-ink" />
+            ) : downloadState === 'done' ? (
+              <CheckIcon size={14} />
+            ) : (
+              <DownloadIcon size={14} />
+            )}
+            {downloadState === 'done' ? t.saved : t.download}
+          </button>
+
+          {slot && !rejection ? (
+            <button
+              type="button"
+              className={`vbtn vbtn-use${chosen ? ' vbtn-chosen' : ''}`}
+              aria-pressed={chosen}
+              onClick={() => (chosen ? onClear() : onSelect(doc))}
+            >
+              <CheckIcon size={14} />
+              {chosen ? t.selected : t.useFile}
+            </button>
+          ) : null}
+        </div>
+      </article>
+    );
+  };
+
+  const total = documents?.length ?? 0;
 
   return (
     <div
@@ -334,248 +490,164 @@ export function CustomerDocumentPickerModal({
       }}
     >
       <div
-        className="modal-dialog picker-dialog"
+        className="modal-dialog picker-dialog vault"
         role="dialog"
         aria-modal="true"
-        aria-label={slot ? `Choose a file for ${slot.label}` : 'Customer documents'}
+        aria-label={slot ? `${t.slotTitle}: ${slot.label}` : t.title}
+        lang={locale}
       >
-        <div className="modal-header">
-          <span className="row" style={{ minWidth: 0, gap: 8 }}>
-            <span className="modal-header__icon">
-              <FolderIcon size={14} />
-            </span>
-            <span className="stack-sm" style={{ gap: 2, minWidth: 0 }}>
-              <span className="strong truncate" style={{ display: 'block' }}>
-                {slot ? 'Choose a file for this upload box' : 'Customer vault'}
-              </span>
-              {/* Host-page text, rendered as text — never as markup (§19.6). */}
-              <span className="tiny muted truncate" style={{ display: 'block' }}>
-                {slot ? slot.label : 'Every file saved on this customer’s profile'}
-              </span>
+        <div className="vault-head">
+          <span className="vault-head__icon" aria-hidden="true">
+            <FolderIcon size={20} />
+          </span>
+          <span className="vault-head__text">
+            <span className="vault-head__title">{slot ? t.slotTitle : t.title}</span>
+            {/* Host-page text, rendered as text — never as markup (§19.6). */}
+            <span className="vault-head__sub">
+              {slot ? slot.label : documents === null ? t.opening : t.fileCount(total)}
             </span>
           </span>
-
-          <button
-            type="button"
-            className="btn-ghost tiny"
-            aria-label="Close document picker"
-            onClick={onClose}
-            style={{ flexShrink: 0 }}
-          >
-            <CloseIcon size={15} />
+          <button type="button" className="vault-close" aria-label={t.close} onClick={onClose}>
+            <CloseIcon size={16} />
           </button>
         </div>
 
-        <div className="picker-controls">
-          <label className="picker-search">
-            <SearchIcon size={13} />
-            <input
-              type="search"
-              value={query}
-              placeholder="Search by file name or type"
-              aria-label="Search this customer's documents"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+        {/* Nothing to search or sort until there are files — loading and empty stay calm. */}
+        {total > 0 ? (
+          <div className="vault-controls">
+            <label className="vault-search">
+              <SearchIcon size={16} />
+              <input
+                type="search"
+                value={query}
+                placeholder={t.search}
+                aria-label={t.searchLabel}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
 
-          <div className="picker-chips" role="tablist" aria-label="Document groups">
-            {GROUPS.map((entry) => {
-              const count = counts.get(entry.key) ?? 0;
-              // Empty groups are noise; "All" stays put so the row never collapses to nothing.
-              if (entry.key !== 'all' && count === 0) return null;
-              return (
-                <button
-                  key={entry.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={group === entry.key}
-                  className={`picker-chip${group === entry.key ? ' picker-chip-on' : ''}`}
-                  onClick={() => setGroup(entry.key)}
-                >
-                  {entry.label}
-                  <span className="picker-chip__count">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {slot && acceptPhrase ? (
-            <p className="tiny muted" style={{ margin: 0 }}>
-              This upload box accepts {acceptPhrase}.
-            </p>
-          ) : null}
-        </div>
-
-        <div className="modal-body">
-          {loadError ? (
-            <div className="notice notice-danger">
-              <AlertIcon size={13} />
-              <span>{loadError}</span>
-            </div>
-          ) : documents === null ? (
-            <div className="preview-loading">
-              <span className="spinner spinner-ink" />
-              <span className="tiny muted">Loading this customer&rsquo;s documents…</span>
-            </div>
-          ) : documents.length === 0 ? (
-            <div className="empty">
-              <div className="empty-art">
-                <FolderIcon size={20} />
-              </div>
-              <p className="strong">No documents on this profile</p>
-              <p className="tiny muted" style={{ marginTop: 2 }}>
-                Upload the citizen&rsquo;s documents on the dashboard, then read this page again.
-              </p>
-            </div>
-          ) : visible.length === 0 ? (
-            <div className="empty">
-              <div className="empty-art">
-                <SearchIcon size={20} />
-              </div>
-              <p className="strong">Nothing matches that</p>
-              <p className="tiny muted" style={{ marginTop: 2 }}>
-                Clear the search, or pick a different group.
-              </p>
-            </div>
-          ) : (
-            <div className="picker-list">
-              {visible.map((doc) => {
-                const rejection = rejectionFor(doc);
-                const chosen = selectedId === doc.id;
-                const downloadState = downloadStates[doc.id];
-                const image = doc.mimeType.startsWith('image/');
-
+            <div className="vault-chips" role="tablist" aria-label={t.groupsLabel}>
+              {GROUP_KEYS.map((key) => {
+                const count = counts.get(key) ?? 0;
+                // Empty groups are noise; "All" stays put so the row never collapses to nothing.
+                if (key !== 'all' && count === 0) return null;
+                const on = group === key;
                 return (
-                  <div
-                    key={`${doc.kind}:${doc.id}`}
-                    className={`picker-row${chosen ? ' picker-row-on' : ''}${
-                      rejection ? ' picker-row-off' : ''
-                    }`}
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    className={`vchip vchip-${key}${on ? ' vchip-on' : ''}`}
+                    onClick={() => setGroup(key)}
                   >
-                    <span className="picker-row__icon" aria-hidden="true">
-                      {image ? <ImageIcon size={15} /> : <FileTextIcon size={15} />}
-                    </span>
-
-                    <span className="picker-row__body">
-                      <span className="strong truncate" style={{ display: 'block' }}>
-                        {doc.filename}
-                      </span>
-                      <span className="row tiny muted" style={{ gap: 5, flexWrap: 'wrap' }}>
-                        <span className="badge badge-muted">
-                          {doc.kind === 'derivative' ? 'Prepared' : 'Original'}
-                        </span>
-                        <span className="truncate">{documentTypeLabel(doc)}</span>
-                        <span>· {formatKb(doc.sizeBytes)}</span>
-                        {doc.width && doc.height ? (
-                          <span>
-                            · {doc.width}×{doc.height}px
-                          </span>
-                        ) : null}
-                        <span>· {formatDate(doc.createdAt)}</span>
-                      </span>
-                      {rejection ? (
-                        <span
-                          className="row tiny"
-                          style={{ color: 'var(--warn)', gap: 4, marginTop: 3 }}
-                        >
-                          <AlertIcon size={11} />
-                          {rejection}
-                        </span>
-                      ) : null}
-                    </span>
-
-                    <span className="picker-row__actions">
-                      {slot ? (
-                        <button
-                          type="button"
-                          className={chosen ? 'btn-secondary tiny' : 'btn-primary tiny'}
-                          disabled={Boolean(rejection)}
-                          title={rejection ?? undefined}
-                          onClick={() => (chosen ? onClear() : onSelect(doc))}
-                        >
-                          {chosen ? (
-                            <>
-                              <CheckIcon size={12} />
-                              Selected
-                            </>
-                          ) : (
-                            'Use this file'
-                          )}
-                        </button>
-                      ) : null}
-
-                      <span className="row" style={{ gap: 4 }}>
-                        <button
-                          type="button"
-                          className="btn-ghost tiny"
-                          onClick={() =>
-                            setPreview({
-                              id: doc.id,
-                              kind: doc.kind,
-                              filename: doc.filename,
-                              sizeBytes: doc.sizeBytes,
-                              width: doc.width,
-                              height: doc.height,
-                              mimeType: doc.mimeType,
-                              category: previewCategory(doc, slot?.category ?? null),
-                              preset: slot?.preset ?? null,
-                            })
-                          }
-                        >
-                          <EyeIcon size={12} />
-                          Preview
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-ghost tiny"
-                          disabled={downloadState === 'working'}
-                          onClick={() => void download(doc)}
-                        >
-                          {downloadState === 'working' ? (
-                            <span className="spinner spinner-ink" />
-                          ) : downloadState === 'done' ? (
-                            <CheckIcon size={12} />
-                          ) : (
-                            <DownloadIcon size={12} />
-                          )}
-                          {downloadState === 'done' ? 'Saved' : 'Download'}
-                        </button>
-                      </span>
-                    </span>
-                  </div>
+                    <GroupIcon group={key} />
+                    {t.groups[key]}
+                    <span className="vchip__count">{count}</span>
+                  </button>
                 );
               })}
             </div>
+
+            {slot && acceptPhrase ? (
+              <p className="vault-accepts">
+                <FileTextIcon size={12} />
+                {t.takes(acceptPhrase)}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="modal-body vault-body">
+          {loadError ? (
+            <div className="notice notice-danger">
+              <AlertIcon size={13} />
+              <span>{loadError === 'locked' ? t.lockedError : t.loadError}</span>
+            </div>
+          ) : documents === null ? (
+            <div className="vault-skeleton" aria-busy="true" aria-label={t.opening}>
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="vault-skeleton__card">
+                  <span className="vault-skeleton__tile" />
+                  <span className="vault-skeleton__lines">
+                    <span />
+                    <span />
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : documents.length === 0 ? (
+            <div className="vault-empty">
+              <span className="vault-empty__art">
+                <FolderIcon size={26} />
+              </span>
+              <p className="vault-empty__title">{t.emptyTitle}</p>
+              <p className="vault-empty__body">{t.emptyBody}</p>
+            </div>
+          ) : visible.length === 0 ? (
+            <div className="vault-empty">
+              <span className="vault-empty__art">
+                <SearchIcon size={24} />
+              </span>
+              <p className="vault-empty__title">{t.noMatchTitle}</p>
+              <p className="vault-empty__body">{t.noMatchBody}</p>
+            </div>
+          ) : (
+            <>
+              {fits.length === 0 ? (
+                <p className="vault-accepts vault-nonefit">
+                  <AlertIcon size={13} />
+                  {t.noneFit}
+                </p>
+              ) : (
+                sections.map((section) => (
+                  <section key={section.key ?? 'list'} className="vault-section">
+                    {section.key ? (
+                      <h3 className={`vault-section__title vault-section__title-${section.key}`}>
+                        <GroupIcon group={section.key} />
+                        {t.groups[section.key]}
+                        <span className="vault-section__count">{section.docs.length}</span>
+                      </h3>
+                    ) : null}
+                    <div className="vault-list">{section.docs.map(renderCard)}</div>
+                  </section>
+                ))
+              )}
+
+              {misfits.length > 0 ? (
+                <details className="vault-fold" open={fits.length === 0}>
+                  <summary>
+                    <AlertIcon size={13} />
+                    {t.wontTake(misfits.length)}
+                  </summary>
+                  <div className="vault-list">{misfits.map(renderCard)}</div>
+                </details>
+              ) : null}
+            </>
           )}
         </div>
 
-        <div className="modal-footer">
-          <span className="tiny muted truncate">
-            {documents === null ? '' : `${visible.length} of ${documents.length} files`}
-          </span>
-          <span className="row" style={{ gap: 6, flexShrink: 0 }}>
+        <div className="vault-foot">
+          <p className="vault-foot__note">
+            <ShieldIcon size={13} />
+            {t.note}
+          </p>
+          <span className="vault-foot__actions">
             {slot && selectedId ? (
               <button
                 type="button"
-                className="btn-ghost tiny"
+                className="btn-ghost btn-sm"
                 onClick={() => {
                   onClear();
                   onClose();
                 }}
               >
-                Clear selection
+                {t.clearPick}
               </button>
             ) : null}
-            <button type="button" className="btn-secondary tiny" onClick={onClose}>
-              Done
+            <button type="button" className="btn-primary btn-sm vault-done" onClick={onClose}>
+              {t.done}
             </button>
-          </span>
-        </div>
-
-        <div className="notice notice-info modal-footnote">
-          <ShieldIcon size={12} />
-          <span>
-            Nothing is attached until you press Fill, and nothing is ever submitted for you.
           </span>
         </div>
       </div>

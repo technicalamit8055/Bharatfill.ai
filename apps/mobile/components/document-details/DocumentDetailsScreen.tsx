@@ -31,7 +31,8 @@ import {
   Smartphone,
   Star,
   Tag,
-  Trash2,  Users,
+  Trash2,
+  Users,
 } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import {
@@ -131,6 +132,8 @@ export type DocumentDetailsScreenProps = {
   readonly onExport: (action: ExportAction, kind: ExportKind) => void;
   /** Opens the portal preset list; the route renders and shares the file. */
   readonly onExportForPortal: () => void;
+  /** Opens Safe Share (a stamped copy); absent where this build cannot make one. */
+  readonly onSafeShare?: () => void;
   /** A name already normalised and different from the current one. */
   readonly onRename: (title: string) => void;
   readonly onChangeTags: (tags: readonly string[]) => void;
@@ -160,6 +163,7 @@ export function DocumentDetailsScreen({
   onFixSharing,
   onExport,
   onExportForPortal,
+  onSafeShare,
   onRename,
   onChangeTags,
   onRemoveTag,
@@ -245,6 +249,16 @@ export function DocumentDetailsScreen({
   };
 
   const menuItems = [
+    ...(onSafeShare
+      ? [
+          {
+            key: 'safeShare',
+            label: t('documentDetails.menu.safeShare'),
+            icon: ShieldCheck,
+            onPress: onSafeShare,
+          },
+        ]
+      : []),
     {
       key: 'rename',
       label: t('documentDetails.menu.rename'),

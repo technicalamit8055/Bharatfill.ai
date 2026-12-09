@@ -18,6 +18,8 @@ let nextIssues: readonly string[] | null = null;
 const composed: string[][] = [];
 let composeFails = false;
 const renderedPresets: string[] = [];
+/** The automatic fixes asked for, per render. */
+const renderedCleanups: unknown[] = [];
 /** Per photo analysed, whether the page was searched for (`findPage`). */
 const searchedForPage: boolean[] = [];
 /** Whether the mocked phone can cut a person out for a studio passport photo. */
@@ -62,10 +64,11 @@ vi.mock('../lib/scan/document-vision', () => ({
     _photo: string,
     _quad: unknown,
     filter: string,
-    options: { rotation?: number; previews?: boolean; preset?: string } = {},
+    options: { rotation?: number; previews?: boolean; preset?: string; cleanup?: unknown } = {},
   ) => {
     renders += 1;
     renderedPresets.push(options.preset ?? 'document');
+    renderedCleanups.push(options.cleanup);
     const n = renders;
     return {
       uri: `file:///cache/page-${n}-${filter}.jpg`,
@@ -101,6 +104,7 @@ beforeEach(() => {
   discarded.length = 0;
   composed.length = 0;
   renderedPresets.length = 0;
+  renderedCleanups.length = 0;
   searchedForPage.length = 0;
   composeFails = false;
   nextIssues = null;
@@ -122,6 +126,16 @@ describe('platform scanner pages', () => {
       ['platform', 'original'],
     ]);
     expect(pages.every((page) => page.status === 'ready')).toBe(true);
+  });
+
+  it('get their lines straightened, while camera pages get every fix', async () => {
+    session.addPhotos(['file:///cache/cam.jpg'], 'camera');
+    session.addPhotos(['file:///cache/ml.jpg'], 'platform');
+    await settle();
+    expect(renderedCleanups).toEqual([
+      { curlFromEdges: true, curlFromLines: true, removeFingers: true },
+      { curlFromEdges: false, curlFromLines: true, removeFingers: false },
+    ]);
   });
 
   it('keep the filter the citizen picks', async () => {

@@ -32,6 +32,9 @@ const CENTRE: NearbyCentre = {
   hours: { firstDay: 'mon', lastDay: 'sat', opens: '09:00', closes: '18:00' },
   phone: '+91 00000 00000',
   verified: true,
+  periods: null,
+  mapsUrl: null,
+  source: 'sample',
 };
 
 describe('formatTime', () => {

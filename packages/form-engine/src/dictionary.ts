@@ -79,9 +79,38 @@ const NOT_A_PERSON = [
   'login',
   'file',
   'document',
+  // Hindi: "का नाम" follows these as often as it follows a person ("गांव का नाम").
+  'गाँव',
+  'गांव',
+  'ग्राम',
+  'शहर',
+  'मोहल्ला',
+  'टोला',
+  'जिला',
+  'जिले',
+  'प्रखंड',
+  'प्रखण्ड',
+  'अंचल',
+  'पंचायत',
+  'थाना',
+  'डाकघर',
+  'राज्य',
+  'विद्यालय',
+  'महाविद्यालय',
+  'स्कूल',
+  'संस्थान',
+  'विश्वविद्यालय',
+  'बोर्ड',
+  'बैंक',
+  'शाखा',
+  'योजना',
+  'पद',
+  'परीक्षा',
+  'कंपनी',
+  'नियोक्ता',
 ] as const;
 
-export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
+const BASE_DICTIONARY: readonly DictionaryEntry[] = [
   // --- personal ------------------------------------------------------------
   {
     customerField: 'customer.full_name',
@@ -101,10 +130,33 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'आवेदक का नाम',
       'अभ्यर्थी का नाम',
       'छात्र का नाम',
+      // Bihar welfare and pension forms: लाभुक (beneficiary), आवेदिका (female applicant).
+      'आवेदिका का नाम',
+      'लाभुक का नाम',
+      'लाभार्थी का नाम',
+      'प्रार्थी का नाम',
+      'छात्रा का नाम',
+      'name in english',
+      'नाम अंग्रेजी में',
     ],
     attributes: ['fullname', 'full name', 'applicant name', 'candidate name', 'name', 'aname'],
     // "Have you ever changed your name?" is a yes/no question about the name, not the name box.
-    negative: [...OTHER_PERSON, ...NOT_A_PERSON, 'changed', 'change of name', 'name change'],
+    negative: [
+      ...OTHER_PERSON,
+      ...NOT_A_PERSON,
+      'changed',
+      'change of name',
+      'name change',
+      // Ration-card forms ask for the head of family, who is often not the applicant.
+      'head of family',
+      'मुखिया',
+      'account holder',
+      'खाताधारी',
+      'खाता धारक',
+      'hindi',
+      'हिंदी',
+      'हिन्दी',
+    ],
     inputTypes: ['text'],
   },
   {
@@ -125,6 +177,7 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       "father's / husband's name",
       'पिता का नाम',
       'पिता जी का नाम',
+      'पिता पति का नाम',
     ],
     attributes: ['fathername', 'father name', 'fname', 'father'],
     negative: ['mother', 'माता', 'hindi', 'हिंदी', 'हिन्दी'],
@@ -145,7 +198,15 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.mother_name',
-    synonyms: ["mother's name", 'mother name', 'name of mother', 'mothers name', 'माता का नाम'],
+    synonyms: [
+      "mother's name",
+      'mother name',
+      'name of mother',
+      'mothers name',
+      'माता का नाम',
+      'माँ का नाम',
+      'माता जी का नाम',
+    ],
     attributes: ['mothername', 'mother name', 'mname', 'mother'],
     negative: ['father', 'पिता', 'hindi', 'हिंदी', 'हिन्दी'],
     inputTypes: ['text'],
@@ -179,9 +240,28 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.guardian_name',
-    synonyms: ['guardian name', "guardian's name", 'name of guardian', 'अभिभावक का नाम'],
+    synonyms: [
+      'guardian name',
+      "guardian's name",
+      'name of guardian',
+      'अभिभावक का नाम',
+      'संरक्षक का नाम',
+    ],
     attributes: ['guardianname', 'guardian name', 'gname'],
+    negative: ['relation', 'संबंध'],
     inputTypes: ['text'],
+  },
+  {
+    customerField: 'customer.guardian_relation',
+    synonyms: [
+      'relation with guardian',
+      'relationship with guardian',
+      'guardian relation',
+      'अभिभावक से संबंध',
+      'अभिभावक के साथ संबंध',
+    ],
+    attributes: ['guardianrelation', 'guardian relation', 'relationwithguardian'],
+    inputTypes: ['select-one', 'radio', 'text'],
   },
   {
     customerField: 'customer.date_of_birth',
@@ -193,11 +273,33 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'जन्म तिथि',
       'जन्म दिनांक',
       'जन्म की तारीख',
+      'जन्मतिथि',
     ],
     attributes: ['dob', 'dateofbirth', 'birthdate', 'date birth'],
     negative: ['issue', 'expiry', 'valid', 'admission', 'joining', 'marriage'],
     inputTypes: ['date', 'text'],
     transform: 'date.ddmmyyyy',
+  },
+  {
+    // Derived from date of birth at read time (apps/web/lib/customers/values.ts).
+    customerField: 'customer.age',
+    synonyms: ['age', 'age in years', 'आयु', 'उम्र', 'आयु वर्ष में', 'उम्र वर्ष में'],
+    attributes: ['age', 'ageyears'],
+    // "Age as on 01-08-2026" is counted to a cut-off date, not today; a limit is not an age.
+    negative: [
+      'as on',
+      'as of',
+      'limit',
+      'relaxation',
+      'proof',
+      'सीमा',
+      'छूट',
+      'तक',
+      'को आयु',
+      'प्रमाण',
+      'group',
+    ],
+    inputTypes: ['text', 'number'],
   },
   {
     customerField: 'customer.gender',
@@ -222,9 +324,26 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'श्रेणी',
       'जाति श्रेणी',
       'वर्ग',
+      // Bihar recruitment and scholarship forms say कोटि for the reservation category.
+      'कोटि',
+      'आरक्षण कोटि',
+      'आरक्षण श्रेणी',
+      'आरक्षण वर्ग',
     ],
     attributes: ['category', 'castecategory', 'socialcategory'],
-    negative: ['sub category', 'document category', 'exam category'],
+    negative: [
+      'sub category',
+      'document category',
+      'exam category',
+      'post category',
+      'पद की',
+      'पद श्रेणी',
+      'certificate no',
+      'certificate number',
+      'प्रमाण पत्र संख्या',
+      'आयु वर्ग',
+      'age group',
+    ],
     inputTypes: ['select-one', 'radio'],
     transform: 'category.code',
   },
@@ -256,6 +375,10 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'मोबाइल',
       'संपर्क नंबर',
       'मोबाइल संख्या',
+      'मो नं',
+      'दूरभाष संख्या',
+      'फोन नंबर',
+      'संपर्क सूत्र',
     ],
     attributes: ['mobile', 'mobileno', 'mobilenumber', 'phone', 'phoneno', 'contactno'],
     negative: [
@@ -287,7 +410,16 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.email',
-    synonyms: ['email', 'email id', 'e mail', 'email address', 'ईमेल', 'ईमेल आईडी'],
+    synonyms: [
+      'email',
+      'email id',
+      'e mail',
+      'email address',
+      'ईमेल',
+      'ईमेल आईडी',
+      'ई मेल',
+      'ईमेल पता',
+    ],
     attributes: ['email', 'emailid', 'emailaddress', 'mail'],
     negative: ['confirm', 'retype', 're enter', 'parent', 'guardian', 'office'],
     inputTypes: ['email', 'text'],
@@ -302,7 +434,11 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'building number',
       'flat number',
       'plot no',
+      'door no',
       'मकान संख्या',
+      'मकान नंबर',
+      'मकान नं',
+      'घर संख्या',
     ],
     attributes: ['houseno', 'housenumber', 'flatno', 'buildingno'],
     inputTypes: ['text'],
@@ -318,8 +454,12 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'mohalla',
       'गली',
       'मोहल्ला',
+      // Bihar: a टोला is the hamlet inside a village — the locality line of a rural address.
+      'टोला',
+      'tola',
+      'सड़क',
     ],
-    attributes: ['street', 'locality', 'colony', 'mohalla'],
+    attributes: ['street', 'locality', 'colony', 'mohalla', 'tola'],
     inputTypes: ['text'],
   },
   {
@@ -332,8 +472,12 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'village or town',
       'city village',
       'गाँव',
+      'गांव',
       'शहर',
       'कस्बा',
+      'village name',
+      'name of village',
+      'ग्राम का नाम',
       /*
        * RTPS Bihar labels one field "ग्राम (Village) / मोहल्ला (Town)". The compound only —
        * bare "ग्राम" is a substring of "ग्राम पंचायत", and since a `<select>`'s nearby text
@@ -358,7 +502,7 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.address.post_office',
-    synonyms: ['post office', 'post', 'po', 'डाकघर', 'डाक घर'],
+    synonyms: ['post office', 'post', 'po', 'डाकघर', 'डाक घर', 'पोस्ट ऑफिस', 'पोस्ट ऑफ़िस'],
     attributes: ['postoffice', 'post office', 'po'],
     inputTypes: ['text'],
   },
@@ -380,6 +524,8 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'तहसील',
       // Bihar's revenue unit. RTPS uses it, not "block", in the Hindi label.
       'प्रखंड',
+      // The same word as government letters spell it.
+      'प्रखण्ड',
     ],
     attributes: ['block', 'tehsil', 'taluka', 'mandal', 'prakhand'],
     negative: ['permanent'],
@@ -387,20 +533,20 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.address.police_station',
-    synonyms: ['police station', 'ps', 'थाना'],
+    synonyms: ['police station', 'ps', 'थाना', 'thana', 'थाना क्षेत्र'],
     attributes: ['policestation', 'police station', 'thana'],
     inputTypes: ['text', 'select-one'],
   },
   {
     customerField: 'customer.address.ward',
-    synonyms: ['ward', 'ward number', 'वार्ड', 'वार्ड संख्या'],
+    synonyms: ['ward', 'ward number', 'वार्ड', 'वार्ड संख्या', 'वार्ड नं'],
     attributes: ['ward', 'wardno'],
     negative: ['local body', 'स्थानीय निकाय'],
     inputTypes: ['text', 'select-one'],
   },
   {
     customerField: 'customer.address.district',
-    synonyms: ['district', 'zila', 'जिला', 'ज़िला'],
+    synonyms: ['district', 'zila', 'जिला', 'ज़िला', 'जिले', 'जनपद'],
     attributes: ['district', 'dist', 'zila'],
     negative: [
       'permanent',
@@ -451,8 +597,13 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'full address',
       'complete address',
       'correspondence address',
+      'present address',
+      'current address',
+      'communication address',
       'पता',
       'पूरा पता',
+      'वर्तमान पता',
+      'पत्राचार का पता',
     ],
     attributes: ['address', 'addressline', 'fulladdress'],
     negative: ['permanent', 'email', 'ip'],
@@ -463,13 +614,13 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   // --- address (permanent) -------------------------------------------------
   {
     customerField: 'customer.permanent_address.district',
-    synonyms: ['permanent district', 'district permanent', 'स्थायी जिला'],
+    synonyms: ['permanent district', 'district permanent', 'स्थायी जिला', 'स्थाई जिला'],
     attributes: ['permanentdistrict', 'perm district'],
     inputTypes: ['select-one', 'text'],
   },
   {
     customerField: 'customer.permanent_address.state',
-    synonyms: ['permanent state', 'state permanent', 'स्थायी राज्य'],
+    synonyms: ['permanent state', 'state permanent', 'स्थायी राज्य', 'स्थाई राज्य'],
     attributes: ['permanentstate', 'perm state'],
     inputTypes: ['select-one', 'text'],
   },
@@ -481,14 +632,14 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.permanent_address.pincode',
-    synonyms: ['permanent pin code', 'permanent pincode', 'स्थायी पिन कोड'],
+    synonyms: ['permanent pin code', 'permanent pincode', 'स्थायी पिन कोड', 'स्थाई पिन कोड'],
     attributes: ['permanentpincode', 'perm pincode'],
     inputTypes: ['text', 'number', 'tel'],
     transform: 'pin.6digit',
   },
   {
     customerField: 'customer.permanent_address.printed',
-    synonyms: ['permanent address', 'स्थायी पता'],
+    synonyms: ['permanent address', 'स्थायी पता', 'स्थाई पता'],
     attributes: ['permanentaddress', 'permaddress'],
     inputTypes: ['textarea', 'text'],
     // "Permanent Address" is also a section heading, with a whole block of fields under it.
@@ -516,7 +667,22 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'आधार कार्ड',
     ],
     attributes: ['aadhaar', 'aadhaarno', 'aadhaarnumber', 'aadhar', 'aadharno', 'uid'],
-    negative: ['last 4', 'last four', 'upload', 'file'],
+    negative: [
+      'last 4',
+      'last four',
+      'upload',
+      'file',
+      // "Aadhaar-linked mobile number", "Aadhaar seeded bank account" name a different box.
+      'linked',
+      'seeded',
+      'mobile',
+      'से जुड़ा',
+      'से लिंक',
+      'मोबाइल',
+      'enrolment',
+      'enrollment',
+      'नामांकन',
+    ],
     inputTypes: ['text', 'number', 'tel'],
     transform: 'number.plain',
   },
@@ -541,8 +707,61 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.voter_id',
-    synonyms: ['voter id', 'epic number', 'voter id number', 'election card', 'वोटर आईडी'],
+    synonyms: [
+      'voter id',
+      'epic number',
+      'epic no',
+      'voter id number',
+      'voter card number',
+      'election card',
+      'वोटर आईडी',
+      'मतदाता पहचान पत्र',
+      'मतदाता पहचान पत्र संख्या',
+    ],
     attributes: ['voterid', 'epic', 'epicno'],
+    inputTypes: ['text'],
+    transform: 'text.upper',
+  },
+  {
+    customerField: 'customer.ration_card',
+    synonyms: [
+      'ration card',
+      'ration card number',
+      'ration card no',
+      'rc number',
+      'राशन कार्ड',
+      'राशन कार्ड संख्या',
+      'राशन कार्ड नंबर',
+    ],
+    attributes: ['rationcard', 'rationcardno', 'rationcardnumber', 'ration card', 'rcno'],
+    // The head-of-family and member boxes on a ration-card form are not the card number.
+    negative: ['upload', 'file', 'type', 'प्रकार', 'holder', 'मुखिया', 'member', 'सदस्य'],
+    inputTypes: ['text', 'number'],
+    transform: 'text.upper',
+  },
+  {
+    customerField: 'customer.driving_licence',
+    synonyms: [
+      'driving licence number',
+      'driving license number',
+      'driving licence no',
+      'driving license no',
+      'dl number',
+      'dl no',
+      'ड्राइविंग लाइसेंस',
+      'ड्राइविंग लाइसेंस संख्या',
+    ],
+    attributes: ['dlno', 'dlnumber', 'drivinglicence', 'drivinglicense', 'licenceno', 'licenseno'],
+    negative: ['upload', 'file', 'issue', 'expiry', 'valid', 'जारी', 'learner'],
+    inputTypes: ['text'],
+    transform: 'text.upper',
+  },
+  {
+    customerField: 'customer.passport',
+    synonyms: ['passport number', 'passport no', 'पासपोर्ट संख्या', 'पासपोर्ट नंबर'],
+    attributes: ['passportno', 'passportnumber'],
+    // "Passport size photo" is the most common use of the word on an Indian form.
+    negative: ['size', 'photo', 'फोटो', 'upload', 'file', 'issue', 'expiry', 'valid', 'जारी'],
     inputTypes: ['text'],
     transform: 'text.upper',
   },
@@ -564,14 +783,30 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   // --- education -----------------------------------------------------------
   {
     customerField: 'customer.education.class10.board',
-    synonyms: ['10th board', 'matric board', 'board name 10th', 'secondary board', 'दसवीं बोर्ड'],
+    synonyms: [
+      '10th board',
+      'matric board',
+      'board name 10th',
+      'secondary board',
+      'दसवीं बोर्ड',
+      'मैट्रिक बोर्ड',
+    ],
     attributes: ['board10', 'tenthboard', 'matricboard'],
     inputTypes: ['text', 'select-one'],
   },
   {
     customerField: 'customer.education.class10.roll_number',
-    synonyms: ['10th roll number', 'matric roll no', 'secondary roll number', 'दसवीं रोल नंबर'],
+    synonyms: [
+      '10th roll number',
+      'matric roll no',
+      'matric roll number',
+      'secondary roll number',
+      'दसवीं रोल नंबर',
+      'मैट्रिक रोल नंबर',
+    ],
     attributes: ['roll10', 'tenthroll', 'matricroll'],
+    // Bihar Board prints a Roll Code (the school's code) and a Roll Number; portals ask both.
+    negative: ['roll code', 'रोल कोड', 'rollcode'],
     inputTypes: ['text'],
   },
   {
@@ -581,25 +816,47 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'year of passing 10th',
       'matric passing year',
       'दसवीं उत्तीर्ण वर्ष',
+      'मैट्रिक उत्तीर्ण वर्ष',
     ],
     attributes: ['year10', 'tenthyear', 'matricyear'],
     inputTypes: ['text', 'number', 'select-one'],
   },
   {
     customerField: 'customer.education.class12.board',
-    synonyms: ['12th board', 'intermediate board', 'senior secondary board', 'बारहवीं बोर्ड'],
+    synonyms: [
+      '12th board',
+      'intermediate board',
+      'senior secondary board',
+      'बारहवीं बोर्ड',
+      'इंटर बोर्ड',
+      'इंटरमीडिएट बोर्ड',
+    ],
     attributes: ['board12', 'twelfthboard', 'interboard'],
     inputTypes: ['text', 'select-one'],
   },
   {
     customerField: 'customer.education.class12.roll_number',
-    synonyms: ['12th roll number', 'intermediate roll no', 'बारहवीं रोल नंबर'],
+    synonyms: [
+      '12th roll number',
+      'intermediate roll no',
+      'intermediate roll number',
+      'inter roll number',
+      'बारहवीं रोल नंबर',
+      'इंटर रोल नंबर',
+    ],
     attributes: ['roll12', 'twelfthroll', 'interroll'],
+    negative: ['roll code', 'रोल कोड', 'rollcode'],
     inputTypes: ['text'],
   },
   {
     customerField: 'customer.education.class12.passing_year',
-    synonyms: ['12th passing year', 'year of passing 12th', 'बारहवीं उत्तीर्ण वर्ष'],
+    synonyms: [
+      '12th passing year',
+      'year of passing 12th',
+      'inter passing year',
+      'बारहवीं उत्तीर्ण वर्ष',
+      'इंटर उत्तीर्ण वर्ष',
+    ],
     attributes: ['year12', 'twelfthyear', 'interyear'],
     inputTypes: ['text', 'number', 'select-one'],
   },
@@ -644,9 +901,21 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
       'पारिवारिक आय',
       // RTPS Bihar's income certificate form labels this "कुल आय (वार्षिक)".
       'कुल आय',
+      'सालाना आय',
+      'वार्षिक पारिवारिक आय',
     ],
     attributes: ['annualincome', 'familyincome', 'totalincome', 'income'],
-    negative: ['certificate no', 'certificate number', 'source', 'स्रोत'],
+    // A monthly figure filled with the annual one is a wrong statement on a government form.
+    negative: [
+      'certificate no',
+      'certificate number',
+      'source',
+      'स्रोत',
+      'monthly',
+      'per month',
+      'मासिक',
+      'प्रति माह',
+    ],
     inputTypes: ['text', 'number'],
     // Portals reject "1,20,000"; the profile stores it however the operator typed it.
     transform: 'number.plain',
@@ -661,25 +930,142 @@ export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = [
   },
   {
     customerField: 'customer.bank.account_number',
-    synonyms: ['account number', 'bank account number', 'account no', 'खाता संख्या'],
+    synonyms: [
+      'account number',
+      'bank account number',
+      'account no',
+      'खाता संख्या',
+      'खाता नंबर',
+      'खाता सं',
+    ],
     attributes: ['accountno', 'accountnumber', 'bankaccount', 'acno'],
     negative: ['card', 'confirm', 'retype', 're enter'],
     inputTypes: ['text', 'number'],
   },
   {
+    customerField: 'customer.bank.account_holder_name',
+    synonyms: [
+      'account holder name',
+      'name of account holder',
+      'account holder',
+      'name as per bank',
+      'name as in bank account',
+      'खाताधारी का नाम',
+      'खाता धारक का नाम',
+    ],
+    attributes: ['accountholdername', 'accholdername', 'account holder name'],
+    inputTypes: ['text'],
+  },
+  {
     customerField: 'customer.bank.ifsc',
-    synonyms: ['ifsc', 'ifsc code', 'आईएफएससी'],
+    synonyms: ['ifsc', 'ifsc code', 'आईएफएससी', 'आईएफएससी कोड', 'ifs code'],
     attributes: ['ifsc', 'ifsccode'],
     inputTypes: ['text'],
     transform: 'text.upper',
   },
   {
     customerField: 'customer.bank.branch',
-    synonyms: ['branch name', 'bank branch', 'शाखा'],
+    synonyms: ['branch name', 'bank branch', 'शाखा', 'शाखा का नाम'],
     attributes: ['branchname', 'branch'],
     inputTypes: ['text'],
   },
 ];
+
+/** Words that put an address box in the permanent block, in English and both Hindi spellings. */
+export const PERMANENT_ADDRESS_WORDS = ['permanent', 'स्थायी', 'स्थाई'] as const;
+
+/** Words that put an address box in the present (correspondence) block. */
+export const PRESENT_ADDRESS_WORDS = [
+  'present',
+  'current',
+  'correspondence',
+  'communication',
+  'वर्तमान',
+  'पत्राचार',
+] as const;
+
+const CURRENT_ADDRESS = 'customer.address.';
+const PERMANENT_ADDRESS = 'customer.permanent_address.';
+
+const DEVANAGARI = /[\u0900-\u097F]/;
+
+/**
+ * The permanent-address half of the dictionary, derived from the current-address entries.
+ *
+ * Bihar forms (scholarship, pension, police and BSSC recruitment) carry a present and a
+ * permanent block with the same parts in each: village, post office, panchayat, block, police
+ * station, ward. Hand-writing a twin for every part let them drift; instead each current entry
+ * that has no hand-written permanent twin gets one here, with "permanent" / "स्थायी" / "स्थाई"
+ * in front of its synonyms, and every current entry learns to reject those words.
+ *
+ * A box that only says "District" under a "Permanent Address" heading is placed by the mapper
+ * (`placeAddressByHeading`), not here: a heading is shared by every box under it, so it is
+ * never treated as the box's own naming.
+ *
+ * Derived entries go in just before the first hand-written permanent entry, so on a tie with
+ * the permanent printed-address blob ("Permanent Address Village") the specific part wins, the
+ * same order the current block already relies on.
+ */
+function withPermanentAddress(entries: readonly DictionaryEntry[]): DictionaryEntry[] {
+  const handWritten = new Set(
+    entries.map((entry) => entry.customerField).filter((key) => key.startsWith(PERMANENT_ADDRESS)),
+  );
+  const permanentWords: readonly string[] = PERMANENT_ADDRESS_WORDS;
+
+  const derived: DictionaryEntry[] = [];
+  for (const entry of entries) {
+    if (!entry.customerField.startsWith(CURRENT_ADDRESS)) continue;
+    const customerField = PERMANENT_ADDRESS + entry.customerField.slice(CURRENT_ADDRESS.length);
+    if (handWritten.has(customerField)) continue;
+    const negative = (entry.negative ?? []).filter((word) => !permanentWords.includes(word));
+    derived.push({
+      customerField,
+      synonyms: entry.synonyms.flatMap((synonym) =>
+        DEVANAGARI.test(synonym)
+          ? [`स्थायी ${synonym}`, `स्थाई ${synonym}`]
+          : [`permanent ${synonym}`],
+      ),
+      attributes: (entry.attributes ?? []).flatMap((attribute) => [
+        `permanent ${attribute}`,
+        `perm ${attribute}`,
+      ]),
+      ...(negative.length > 0 ? { negative } : {}),
+      ...(entry.inputTypes ? { inputTypes: entry.inputTypes } : {}),
+      ...(entry.transform ? { transform: entry.transform } : {}),
+      ownTextOnly: true,
+    });
+  }
+
+  const result: DictionaryEntry[] = [];
+  let inserted = false;
+  for (const entry of entries) {
+    if (!inserted && entry.customerField.startsWith(PERMANENT_ADDRESS)) {
+      result.push(...derived);
+      inserted = true;
+    }
+    result.push(
+      entry.customerField.startsWith(CURRENT_ADDRESS)
+        ? {
+            ...entry,
+            negative: [...new Set([...(entry.negative ?? []), ...permanentWords])],
+          }
+        : entry,
+    );
+  }
+  if (!inserted) result.push(...derived);
+  return result;
+}
+
+export const MAPPING_DICTIONARY: readonly DictionaryEntry[] = withPermanentAddress(BASE_DICTIONARY);
+
+/**
+ * The permanent-address twin of a current-address field, or `null` when there is none.
+ * Used by the mapper to place a box by its section heading.
+ */
+export function permanentAddressTwin(customerField: string): string | null {
+  if (!customerField.startsWith(CURRENT_ADDRESS)) return null;
+  return PERMANENT_ADDRESS + customerField.slice(CURRENT_ADDRESS.length);
+}
 
 export const DICTIONARY_BY_FIELD: ReadonlyMap<string, DictionaryEntry> = new Map(
   MAPPING_DICTIONARY.map((entry) => [entry.customerField, entry]),
